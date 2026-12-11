@@ -1,5 +1,7 @@
 using Asp.Versioning;
-using TicketHub.API.Services;
+using TicketHub.Business;
+using TicketHub.Data.Repositories;
+using TicketHub.Data.Seed;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -19,8 +21,8 @@ builder.Services
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
-// B1: lưu tạm trong RAM. B2 sẽ thay bằng EF Core + SQL Server.
-builder.Services.AddSingleton<IEventStore, InMemoryEventStore>();
+// Handler nghiệp vụ (TicketHub.Business) và kho dữ liệu (TicketHub.Data).
+builder.Services.AddTicketHubBusiness();
 
 var app = builder.Build();
 
@@ -28,6 +30,9 @@ if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
     app.UseSwaggerUI();
+
+    // Dữ liệu mẫu chỉ dùng khi phát triển, không bao giờ chạy ở môi trường thật.
+    SampleEventSeeder.Seed(app.Services.GetRequiredService<IEventRepository>());
 }
 
 app.MapControllers();

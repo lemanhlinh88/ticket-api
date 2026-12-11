@@ -9,7 +9,9 @@ dotnet restore
 dotnet run --project src/TicketHub.API
 ```
 
-Mở http://localhost:5080/swagger. Có thể gọi thử bằng file `src/TicketHub.API/TicketHub.API.http` (Visual Studio hoặc Rider).
+Mở http://localhost:5180/swagger. Khi chạy Development, API tự nạp sẵn 6 sự kiện mẫu (`src/TicketHub.Data/Seed/SampleEventSeeder.cs`); dữ liệu nằm trong RAM nên chạy lại API là về đúng bộ mẫu.
+
+`GET /api/v1/events?search=…` lọc theo tên hoặc địa điểm, không phân biệt hoa thường và dấu (`hoi thao` khớp `Hội thảo`). Có thể gọi thử bằng file `src/TicketHub.API/TicketHub.API.http` (Visual Studio hoặc Rider).
 
 Chạy test:
 
@@ -31,7 +33,7 @@ dotnet test
 
 ## Việc còn lại của B1 (tự làm để học)
 
-- Thêm validate cho `CreateEventRequest` (tên không rỗng, giá ≥ 0) và trả lỗi 400.
+- Thêm validate cho `SaveEventRequest` (tên không rỗng, giá ≥ 0) và trả lỗi 400.
 - Thêm `EventsV2Controller` với `[ApiVersion("2.0")]` trả thêm trường mới, ví dụ `EndsAt`.
 - Thêm package `Asp.Versioning.Mvc.ApiExplorer` để Swagger tách tài liệu riêng cho v1 và v2.
 

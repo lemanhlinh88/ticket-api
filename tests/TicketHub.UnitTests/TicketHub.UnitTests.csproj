@@ -15,5 +15,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\TicketHub.API\TicketHub.API.csproj" />
+    <ProjectReference Include="..\..\src\TicketHub.Business\TicketHub.Business.csproj" />
+    <ProjectReference Include="..\..\src\TicketHub.Data\TicketHub.Data.csproj" />
   </ItemGroup>
 </Project>

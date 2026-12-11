@@ -1,6 +1,10 @@
-@host = http://localhost:5080
+@host = http://localhost:5180
 
 GET {{host}}/api/v1/events
+
+###
+# Tìm theo tên hoặc địa điểm, không phân biệt hoa thường và dấu
+GET {{host}}/api/v1/events?search=hoi thao
 
 ###
 POST {{host}}/api/v1/events

@@ -1,34 +1,95 @@
 using Asp.Versioning;
 using Microsoft.AspNetCore.Mvc;
-using TicketHub.API.Models;
-using TicketHub.API.Services;
+using TicketHub.Business.Events.Handlers;
+using TicketHub.Business.Events.Models;
 
 namespace TicketHub.API.Controllers;
 
+/// <summary>
+/// API sự kiện. Mọi đường dẫn bắt đầu bằng /api/v1/events (ghép từ [Route] bên dưới và [ApiVersion]).
+/// Controller chỉ nhận request, gọi handler ở TicketHub.Business, rồi đổi kết quả thành mã HTTP.
+/// Mỗi action nhận đúng handler nó cần qua [FromServices], nên controller không phải giữ 5 handler trong constructor.
+/// </summary>
 [ApiController]
 [ApiVersion("1.0")]
 [Route("api/v{version:apiVersion}/events")]
-public class EventsController(IEventStore store) : ControllerBase
+public class EventsController : ControllerBase
 {
+    /// <summary>
+    /// GET /api/v1/events — lấy danh sách sự kiện.
+    /// GET /api/v1/events?search=hoi thao — chỉ lấy sự kiện có tên hoặc địa điểm khớp từ khóa.
+    /// </summary>
     [HttpGet]
-    public ActionResult<IReadOnlyList<EventDto>> GetAll() => Ok(store.GetAll());
-
-    [HttpGet("{id:guid}")]
-    public ActionResult<EventDto> Get(Guid id) =>
-        store.Get(id) is { } item ? Ok(item) : NotFound();
-
-    [HttpPost]
-    public ActionResult<EventDto> Create(CreateEventRequest request)
+    public ActionResult<IReadOnlyList<EventDto>> GetAll(
+        [FromQuery] string? search,
+        [FromServices] GetEventsHandler handler)
     {
-        var item = store.Create(request);
+        IReadOnlyList<EventDto> events = handler.Handle(search);
+
+        return Ok(events);
+    }
+
+    /// <summary>GET /api/v1/events/{id} — lấy một sự kiện theo id.</summary>
+    [HttpGet("{id:guid}")]
+    public ActionResult<EventDto> Get(Guid id, [FromServices] GetEventByIdHandler handler)
+    {
+        EventDto? item = handler.Handle(id);
+
+        if (item is null)
+        {
+            // Không có sự kiện mang id này: 404 Not Found.
+            return NotFound();
+        }
+        else
+        {
+            // Tìm thấy: 200 OK kèm dữ liệu.
+            return Ok(item);
+        }
+    }
+
+    /// <summary>POST /api/v1/events — tạo sự kiện mới.</summary>
+    [HttpPost]
+    public ActionResult<EventDto> Create(SaveEventRequest request, [FromServices] CreateEventHandler handler)
+    {
+        EventDto item = handler.Handle(request);
+
+        // 201 Created, kèm header Location trỏ tới GET /api/v1/events/{id} của sự kiện vừa tạo.
         return CreatedAtAction(nameof(Get), new { id = item.Id, version = "1.0" }, item);
     }
 
+    /// <summary>PUT /api/v1/events/{id} — sửa toàn bộ thông tin một sự kiện.</summary>
     [HttpPut("{id:guid}")]
-    public IActionResult Update(Guid id, CreateEventRequest request) =>
-        store.Update(id, request) ? NoContent() : NotFound();
+    public IActionResult Update(Guid id, SaveEventRequest request, [FromServices] UpdateEventHandler handler)
+    {
+        bool updated = handler.Handle(id, request);
 
+        if (updated)
+        {
+            // Sửa thành công: 204 No Content (không cần trả lại dữ liệu).
+            return NoContent();
+        }
+        else
+        {
+            // Không có sự kiện mang id này: 404 Not Found.
+            return NotFound();
+        }
+    }
+
+    /// <summary>DELETE /api/v1/events/{id} — xóa một sự kiện.</summary>
     [HttpDelete("{id:guid}")]
-    public IActionResult Delete(Guid id) =>
-        store.Delete(id) ? NoContent() : NotFound();
+    public IActionResult Delete(Guid id, [FromServices] DeleteEventHandler handler)
+    {
+        bool deleted = handler.Handle(id);
+
+        if (deleted)
+        {
+            // Xóa thành công: 204 No Content.
+            return NoContent();
+        }
+        else
+        {
+            // Không có sự kiện mang id này: 404 Not Found.
+            return NotFound();
+        }
+    }
 }
