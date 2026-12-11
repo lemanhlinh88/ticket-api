@@ -38,3 +38,7 @@ dotnet test
 ## Bước tiếp theo
 
 B2: thêm EF Core SqlServer vào `TicketHub.Data`, chạy SQL Server bằng `docker compose up -d sqlserver`.
+
+## Kế hoạch học
+
+Xem [docs/KE-HOACH.md](docs/KE-HOACH.md).
