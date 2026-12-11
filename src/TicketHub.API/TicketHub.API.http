@@ -1,0 +1,14 @@
+@host = http://localhost:5080
+
+GET {{host}}/api/v1/events
+
+###
+POST {{host}}/api/v1/events
+Content-Type: application/json
+
+{
+  "name": "Hòa nhạc mùa đông",
+  "startsAt": "2027-01-15T19:30:00",
+  "venue": "Nhà hát Lớn Hà Nội",
+  "price": 500000
+}

@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- B3: thêm MediatR 14.3.0; B4: AutoMapper 16.3.0 + AutoMapper.Collection 13.0.0 -->
+  <ItemGroup>
+    <ProjectReference Include="..\TicketHub.Data\TicketHub.Data.csproj" />
+    <ProjectReference Include="..\TicketHub.Shared\TicketHub.Shared.csproj" />
+  </ItemGroup>
+</Project>

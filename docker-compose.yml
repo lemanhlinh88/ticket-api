@@ -1,0 +1,31 @@
+# Hạ tầng cho các bước học. Bỏ comment từng dịch vụ khi tới bước cần dùng.
+services:
+  # B2: SQL Server
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: "TicketHub@123"   # chỉ dùng cho máy học, không dùng thật
+    ports:
+      - "1433:1433"
+
+  # B22: Redis
+  # redis:
+  #   image: redis:7
+  #   ports: ["6379:6379"]
+
+  # B23: RabbitMQ (giao diện quản lý ở http://localhost:15672, guest/guest)
+  # rabbitmq:
+  #   image: rabbitmq:3-management
+  #   ports: ["5672:5672", "15672:15672"]
+
+  # B13: MinIO (console ở http://localhost:9001)
+  # minio:
+  #   image: minio/minio
+  #   command: server /data --console-address ":9001"
+  #   ports: ["9000:9000", "9001:9001"]
+
+  # B21: MailHog để xem email gửi thử (http://localhost:8025)
+  # mailhog:
+  #   image: mailhog/mailhog
+  #   ports: ["1025:1025", "8025:8025"]

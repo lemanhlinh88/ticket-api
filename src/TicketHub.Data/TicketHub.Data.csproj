@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- B2: thêm Microsoft.EntityFrameworkCore.SqlServer, Design, Tools 10.0.14 vào đây -->
+  <ItemGroup>
+    <ProjectReference Include="..\TicketHub.Shared\TicketHub.Shared.csproj" />
+  </ItemGroup>
+</Project>

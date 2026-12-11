@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/TicketHub.API/TicketHub.API.csproj" />
+    <Project Path="src/TicketHub.Business/TicketHub.Business.csproj" />
+    <Project Path="src/TicketHub.Data/TicketHub.Data.csproj" />
+    <Project Path="src/TicketHub.Shared/TicketHub.Shared.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/TicketHub.UnitTests/TicketHub.UnitTests.csproj" />
+  </Folder>
+</Solution>
