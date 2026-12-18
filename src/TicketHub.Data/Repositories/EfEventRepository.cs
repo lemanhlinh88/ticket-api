@@ -85,7 +85,7 @@ public class EfEventRepository(TicketHubDbContext context) : IEventRepository
         List<TicketType> currentTicketTypes = await context.TicketTypes
             .Where(t => t.EventId == existing.Id)
             .ToListAsync(cancellationToken);
-        UpsertTicketTypes(existing.Id, currentTicketTypes, item.TicketTypes);
+        SyncTicketTypes(existing.Id, currentTicketTypes, item.TicketTypes);
 
         await context.SaveChangesAsync(cancellationToken);
         return true;
@@ -162,11 +162,21 @@ public class EfEventRepository(TicketHubDbContext context) : IEventRepository
         return venue;
     }
 
-    private void UpsertTicketTypes(Guid eventId, List<TicketType> current, IEnumerable<TicketType> incoming)
+    /// <summary>
+    /// Đưa hạng vé trong database về đúng danh sách <paramref name="incoming"/>: hạng khớp thì cập nhật, hạng chưa có thì thêm,
+    /// hạng trong database mà danh sách không còn thì xóa. Khớp theo Id trước, không có thì khớp theo tên: tên là duy nhất trong
+    /// một sự kiện (chỉ mục duy nhất), nên một lần ghi không bao giờ vừa xóa vừa thêm cùng một tên.
+    /// Tầng Business nạp hạng vé hiện có rồi sửa trên đó (AutoMapper.Collection), nên thường các hạng cũ khớp ngay bằng Id.
+    /// </summary>
+    private void SyncTicketTypes(Guid eventId, List<TicketType> current, IEnumerable<TicketType> incoming)
     {
+        var matched = new HashSet<Guid>();
+
         foreach (TicketType ticketType in incoming)
         {
-            TicketType? match = current.FirstOrDefault(t => t.Name == ticketType.Name);
+            TicketType? match =
+                current.FirstOrDefault(c => !matched.Contains(c.Id) && c.Id == ticketType.Id)
+                ?? current.FirstOrDefault(c => !matched.Contains(c.Id) && string.Equals(c.Name, ticketType.Name, StringComparison.OrdinalIgnoreCase));
 
             if (match is null)
             {
@@ -178,15 +188,17 @@ public class EfEventRepository(TicketHubDbContext context) : IEventRepository
                     Price = ticketType.Price,
                     Quantity = ticketType.Quantity
                 });
+                continue;
             }
-            else
-            {
-                match.Price = ticketType.Price;
-                match.Quantity = ticketType.Quantity;
-            }
-        }
-    }
 
+            matched.Add(match.Id);
+            match.Name = ticketType.Name;
+            match.Price = ticketType.Price;
+            match.Quantity = ticketType.Quantity;
+        }
+
+        context.TicketTypes.RemoveRange(current.Where(c => !matched.Contains(c.Id)));
+    }
     private static string EscapeLike(string keyword) =>
         keyword
             .Replace(LikeEscape.ToString(), $"{LikeEscape}{LikeEscape}")

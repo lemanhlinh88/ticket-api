@@ -1,6 +1,6 @@
 # ticket-api – Backend TicketHub (.NET 10)
 
-Dự án học theo kế hoạch "Kế hoạch học TicketHub". Hiện đang ở **bước B3**: API CRUD sự kiện lưu trong SQL Server qua EF Core, tách thành Command và Query bằng MediatR, có Pipeline Behavior kiểm tra dữ liệu và ghi log, Swagger và versioning theo URL.
+Dự án học theo kế hoạch "Kế hoạch học TicketHub". Hiện đang ở **bước B4**: API CRUD sự kiện lưu trong SQL Server qua EF Core, tách thành Command và Query bằng MediatR (Pipeline Behavior kiểm tra dữ liệu và ghi log), map dữ liệu bằng AutoMapper, quản lý danh sách hạng vé của từng sự kiện, có Swagger và versioning theo URL.
 
 ## Chạy
 
@@ -35,7 +35,7 @@ dotnet test
 | --- | --- | --- |
 | `src/TicketHub.Shared` | Code dùng chung | QA.Shared |
 | `src/TicketHub.Data` | Entity, DbContext, migration, repository | QA.Data |
-| `src/TicketHub.Business` | Command, Query, handler MediatR, pipeline behavior (mapping bằng AutoMapper từ B4) | QA.Business |
+| `src/TicketHub.Business` | Command, Query, handler MediatR, pipeline behavior, EventProfile (AutoMapper) | QA.Business |
 | `src/TicketHub.API` | Controller, cấu hình | QA.API |
 | `tests/TicketHub.UnitTests` | xunit + Moq | UniQA.UnitTests |
 
@@ -62,7 +62,7 @@ dotnet ef database update --project src/TicketHub.Data --startup-project src/Tic
 - Ba bảng `Venues`, `Events`, `TicketTypes` **không có khóa ngoại**, và entity **không có navigation**: `Event` chỉ giữ `VenueId`, `TicketType` chỉ giữ `EventId` (cột Guid thường, có chỉ mục để truy vấn nhanh). EF Core không biết quan hệ nào giữa chúng.
 - `EfEventRepository` tự ghép dữ liệu bằng truy vấn tường minh và trả `EventDetails` (sự kiện + địa điểm + hạng vé): danh sách tốn 3 truy vấn cho cả danh sách, tìm kiếm dùng `join`.
 - Vì CSDL không ràng buộc, code phải tự giữ toàn vẹn: `DeleteAsync` xóa hạng vé rồi xóa sự kiện trong một transaction; tên địa điểm là duy nhất nên tạo sự kiện ở nơi đã có thì dùng lại dòng cũ. Địa điểm không còn sự kiện nào thì vẫn nằm lại trong bảng (chưa có chức năng dọn). Sự kiện trỏ tới địa điểm đã mất thì hiện tên địa điểm rỗng.
-- JSON trả ra không đổi so với B1 (`name`, `startsAt`, `venue`, `price`): `price` là giá thấp nhất trong các hạng vé. `POST`/`PUT` ghi giá vào hạng vé `Phổ thông`; `PUT` không xóa các hạng vé khác. Danh sách hạng vé đầy đủ sẽ lộ ra API ở B4.
+- JSON trả ra vẫn có `name`, `startsAt`, `venue`, `price` như B1 (`price` là giá thấp nhất trong các hạng vé), và từ B4 có thêm `ticketTypes` (`id`, `name`, `price`, `quantity`).
 
 ## CQRS và pipeline (B3)
 
@@ -71,9 +71,18 @@ dotnet ef database update --project src/TicketHub.Data --startup-project src/Tic
 - Luật kiểm tra nằm ở `EventRules` (tên và địa điểm không rỗng và không vượt độ dài cột, có thời gian bắt đầu, giá ≥ 0). Sai thì API trả **400** dạng ProblemDetails kèm lỗi theo từng trường, do `ValidationExceptionHandler` đổi từ `RequestValidationException`.
 - MediatR 13 trở lên in cảnh báo thiếu license key khi khởi động; được phép cho phát triển và thử nghiệm, chỉ cần license khi chạy production.
 
+## AutoMapper và hạng vé (B4)
+
+- `EventProfile` (AutoMapper) khai báo mọi phép map của sự kiện: `CreateEventModel` / `UpdateEventModel` sang `EventDetails`, và `EventDetails` sang `EventDto`. Handler chỉ gọi `mapper.Map`, không còn code map tay. Có test `AssertConfigurationIsValid` để báo ngay khi thiếu hoặc sai một thuộc tính được map.
+- Thân `POST`/`PUT` có thể gửi `ticketTypes` (danh sách `name`, `price`, `quantity`):
+  - **Không gửi** (như B1): `price` được ghi vào hạng vé `Phổ thông` (tạo mới với 100 vé nếu chưa có). Khi sửa, các hạng vé khác giữ nguyên.
+  - **Có gửi**: danh sách đó là toàn bộ hạng vé của sự kiện, `price` không dùng nữa. Khi sửa, hạng trùng tên (không phân biệt hoa thường) được cập nhật và giữ nguyên Id, hạng mới được thêm, hạng không còn trong danh sách bị xóa, danh sách rỗng nghĩa là xóa hết.
+- Việc cập nhật danh sách lồng nhau do **AutoMapper.Collection** làm: `UpdateEventCommand` nạp sự kiện hiện có rồi map vào đúng danh sách đó, cách so khớp hạng vé (theo tên) khai báo bằng `EqualityComparison` trong profile. Repository sau đó đưa database về đúng danh sách (khớp theo Id, không có thì theo tên) và xóa hạng không còn.
+- Luật kiểm tra hạng vé (`EventRules`): tên không rỗng, tối đa 100 ký tự và không trùng trong cùng sự kiện, giá và số vé không âm. Sai thì trả 400 với tên trường dạng `TicketTypes[1].Name`.
+- AutoMapper 15 trở lên cũng in cảnh báo thiếu license key khi khởi động, giống MediatR; được phép cho phát triển và thử nghiệm.
 ## Bước tiếp theo
 
-B4: dùng AutoMapper (và AutoMapper.Collection) để map Entity - DTO, cập nhật danh sách TicketType lồng nhau.
+B5: viết thêm test cho handler của B3 với xunit, Moq, EF Sqlite và đo coverage bằng coverlet (phần lớn đã có sẵn từ B2 và B3, B5 hoàn thiện và đo độ phủ).
 
 ## Kế hoạch học
 

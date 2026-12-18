@@ -1,3 +1,4 @@
+using AutoMapper;
 using MediatR;
 using TicketHub.Business.Events.Models;
 using TicketHub.Data.Repositories;
@@ -10,7 +11,7 @@ public class GetEventsQuery(string? search) : IRequest<IReadOnlyList<EventDto>>
     public string? Search { get; } = search;
 
     /// <summary>Xử lý <see cref="GetEventsQuery"/>: lấy tất cả hoặc chỉ những sự kiện có tên, địa điểm khớp từ khóa.</summary>
-    public class Handler(IEventRepository repository) : IRequestHandler<GetEventsQuery, IReadOnlyList<EventDto>>
+    public class Handler(IEventRepository repository, IMapper mapper) : IRequestHandler<GetEventsQuery, IReadOnlyList<EventDto>>
     {
         public async Task<IReadOnlyList<EventDto>> Handle(GetEventsQuery request, CancellationToken cancellationToken)
         {
@@ -27,7 +28,7 @@ public class GetEventsQuery(string? search) : IRequest<IReadOnlyList<EventDto>>
                 events = await repository.SearchAsync(request.Search.Trim(), cancellationToken);
             }
 
-            return events.Select(EventMapper.ToDto).ToList();
+            return mapper.Map<List<EventDto>>(events);
         }
     }
 }

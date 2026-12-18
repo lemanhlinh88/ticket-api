@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using TicketHub.Business.Events.Commands;
+using TicketHub.Business.Events.Models;
 
 namespace TicketHub.UnitTests;
 
@@ -84,5 +85,64 @@ public class EventRulesTests
         var fields = command.Validate(new ValidationContext(command)).SelectMany(r => r.MemberNames);
 
         Assert.Equal(["Name"], fields);
+    }
+
+    // ---- Danh sách hạng vé ----
+
+    private static string[] TicketTypeFields(params TicketTypeModel?[] ticketTypes) =>
+        FieldsWithErrors(EventTestData.Create("Đêm nhạc", SomeDay, "Nhà hát Lớn", 1, ticketTypes.Select(t => t!).ToList()));
+
+    [Fact]
+    public void Valid_ticket_type_list_has_no_errors()
+    {
+        Assert.Empty(TicketTypeFields(EventTestData.Ticket("Phổ thông", 100), EventTestData.Ticket("VIP", 900, 0)));
+    }
+
+    [Fact]
+    public void Missing_ticket_type_list_is_accepted_because_it_is_optional()
+    {
+        Assert.Empty(FieldsWithErrors(EventTestData.Create("Đêm nhạc", SomeDay, "Nhà hát Lớn", 1, ticketTypes: null)));
+    }
+
+    [Fact]
+    public void Empty_ticket_type_list_is_accepted()
+    {
+        Assert.Empty(TicketTypeFields());
+    }
+
+    [Fact]
+    public void Blank_ticket_type_name_is_rejected_and_points_at_the_right_item()
+    {
+        Assert.Equal(["TicketTypes[1].Name"], TicketTypeFields(EventTestData.Ticket("Phổ thông", 1), EventTestData.Ticket(" ", 1)));
+    }
+
+    [Fact]
+    public void Ticket_type_name_longer_than_the_database_column_is_rejected()
+    {
+        Assert.Equal(["TicketTypes[0].Name"], TicketTypeFields(EventTestData.Ticket(new string('a', 101), 1)));
+    }
+
+    [Fact]
+    public void Negative_ticket_type_price_is_rejected()
+    {
+        Assert.Equal(["TicketTypes[0].Price"], TicketTypeFields(EventTestData.Ticket("VIP", -1)));
+    }
+
+    [Fact]
+    public void Negative_ticket_quantity_is_rejected()
+    {
+        Assert.Equal(["TicketTypes[0].Quantity"], TicketTypeFields(EventTestData.Ticket("VIP", 1, -5)));
+    }
+
+    [Fact]
+    public void Duplicate_ticket_type_names_are_rejected_ignoring_case_and_spaces()
+    {
+        Assert.Equal(["TicketTypes[1].Name"], TicketTypeFields(EventTestData.Ticket("VIP", 1), EventTestData.Ticket(" vip ", 2)));
+    }
+
+    [Fact]
+    public void Null_item_in_the_ticket_type_list_is_rejected_instead_of_crashing()
+    {
+        Assert.Equal(["TicketTypes[0]"], TicketTypeFields(new TicketTypeModel?[] { null }));
     }
 }

@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using AutoMapper;
 using MediatR;
 using TicketHub.Business.Events.Models;
 using TicketHub.Data.Repositories;
@@ -10,20 +11,18 @@ public class CreateEventCommand(CreateEventModel model) : IRequest<EventDto>, IV
 {
     public CreateEventModel Model { get; } = model;
 
-    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext) =>
-        EventRules.Validate(Model.Name, Model.StartsAt, Model.Venue, Model.Price);
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext) => EventRules.Validate(Model);
 
     /// <summary>Xử lý <see cref="CreateEventCommand"/>. Id do server sinh, client không được tự chọn.</summary>
-    public class Handler(IEventRepository repository) : IRequestHandler<CreateEventCommand, EventDto>
+    public class Handler(IEventRepository repository, IMapper mapper) : IRequestHandler<CreateEventCommand, EventDto>
     {
         public async Task<EventDto> Handle(CreateEventCommand request, CancellationToken cancellationToken)
         {
-            CreateEventModel model = request.Model;
-            EventDetails details = EventMapper.ToDetails(Guid.NewGuid(), model.Name.Trim(), model.StartsAt, model.Venue.Trim(), model.Price);
+            EventDetails details = mapper.Map<EventDetails>(request.Model);
 
             await repository.AddAsync(details, cancellationToken);
 
-            return EventMapper.ToDto(details);
+            return mapper.Map<EventDto>(details);
         }
     }
 }
