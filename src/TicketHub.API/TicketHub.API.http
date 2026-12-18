@@ -1,5 +1,9 @@
 @host = http://localhost:5180
 
+# B7: tạo, sửa, xóa sự kiện cần token. Chạy mục Đăng nhập bên dưới trước, rồi dán access token vào đây.
+# Tài khoản mẫu của Development nằm trong appsettings.Development.json (mục Seed:Users).
+@token = dan-access-token-vao-day
+
 GET {{host}}/api/v1/events
 
 ###
@@ -8,6 +12,7 @@ GET {{host}}/api/v1/events?search=hoi thao
 
 ###
 POST {{host}}/api/v1/events
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
@@ -20,6 +25,7 @@ Content-Type: application/json
 ###
 # Dữ liệu sai: trả 400 kèm lỗi theo từng trường (B3)
 POST {{host}}/api/v1/events
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
@@ -32,6 +38,7 @@ Content-Type: application/json
 ###
 # Tạo sự kiện với nhiều hạng vé (B4). Không gửi ticketTypes thì price được lưu thành hạng 'Phổ thông'.
 POST {{host}}/api/v1/events
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
@@ -43,4 +50,41 @@ Content-Type: application/json
     { "name": "Phổ thông", "price": 300000, "quantity": 200 },
     { "name": "VIP", "price": 900000, "quantity": 20 }
   ]
+}
+
+###
+# Đăng ký tài khoản Khách (B7). Email đã dùng: 409. Dữ liệu sai: 400 kèm lỗi theo từng trường.
+POST {{host}}/api/v1/auth/register
+Content-Type: application/json
+
+{
+  "email": "ban.moi@example.com",
+  "password": "MatKhau-Manh-1",
+  "displayName": "Bạn Mới"
+}
+
+###
+# Đăng nhập: trả accessToken. Sai mật khẩu hoặc email không tồn tại đều là 401 giống hệt nhau.
+# Đổi email và password cho khớp một tài khoản có thật (ví dụ tài khoản mẫu trong appsettings.Development.json).
+POST {{host}}/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "email": "organizer@tickethub.local",
+  "password": "dien-mat-khau-tai-khoan-mau"
+}
+
+###
+# Xem người đang đăng nhập (đọc từ token). Không có token: 401.
+GET {{host}}/api/v1/auth/me
+Authorization: Bearer {{token}}
+
+###
+# Chỉ Admin: đổi vai trò (Customer, Organizer, Admin). Vai trò mới có hiệu lực ở lần đăng nhập sau của người đó.
+PUT {{host}}/api/v1/users/00000000-0000-0000-0000-000000000000/role
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "role": "Organizer"
 }

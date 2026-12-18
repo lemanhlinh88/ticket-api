@@ -1,6 +1,8 @@
 using Asp.Versioning;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using TicketHub.Business.Auth;
 using TicketHub.Business.Events.Commands;
 using TicketHub.Business.Events.Models;
 using TicketHub.Business.Events.Queries;
@@ -11,6 +13,7 @@ namespace TicketHub.API.Controllers;
 /// API sự kiện. Mọi đường dẫn bắt đầu bằng /api/v1/events (ghép từ [Route] bên dưới và [ApiVersion]).
 /// Controller chỉ nhận request, gói thành Command hoặc Query rồi gửi qua MediatR (<see cref="ISender"/>), và đổi kết quả thành mã HTTP.
 /// Việc kiểm tra dữ liệu và ghi log nằm ở Pipeline Behavior, nghiệp vụ nằm ở handler (TicketHub.Business).
+/// Xem sự kiện (GET) ai cũng được; tạo, sửa, xóa cần token của Ban tổ chức hoặc Admin (B7): không có token thì 401, sai vai trò thì 403.
 /// </summary>
 [ApiController]
 [ApiVersion("1.0")]
@@ -49,6 +52,7 @@ public class EventsController(ISender sender) : ControllerBase
 
     /// <summary>POST /api/v1/events — tạo sự kiện mới. Dữ liệu sai thì trả 400 kèm lỗi theo từng trường.</summary>
     [HttpPost]
+    [Authorize(Roles = AuthRoles.OrganizerOrAdmin)]
     public async Task<ActionResult<EventDto>> Create(CreateEventModel model, CancellationToken cancellationToken)
     {
         EventDto item = await sender.Send(new CreateEventCommand(model), cancellationToken);
@@ -59,6 +63,7 @@ public class EventsController(ISender sender) : ControllerBase
 
     /// <summary>PUT /api/v1/events/{id} — sửa thông tin một sự kiện. Dữ liệu sai thì trả 400 kèm lỗi theo từng trường.</summary>
     [HttpPut("{id:guid}")]
+    [Authorize(Roles = AuthRoles.OrganizerOrAdmin)]
     public async Task<IActionResult> Update(Guid id, UpdateEventModel model, CancellationToken cancellationToken)
     {
         bool updated = await sender.Send(new UpdateEventCommand(id, model), cancellationToken);
@@ -77,6 +82,7 @@ public class EventsController(ISender sender) : ControllerBase
 
     /// <summary>DELETE /api/v1/events/{id} — xóa một sự kiện.</summary>
     [HttpDelete("{id:guid}")]
+    [Authorize(Roles = AuthRoles.OrganizerOrAdmin)]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
         bool deleted = await sender.Send(new DeleteEventCommand(id), cancellationToken);

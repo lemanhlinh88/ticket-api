@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using TicketHub.API.Infrastructure;
 using TicketHub.Business;
+using TicketHub.Business.Auth;
 using TicketHub.Data;
 using TicketHub.Data.Persistence;
 using TicketHub.Data.Seed;
@@ -27,7 +28,10 @@ builder.Services.AddExceptionHandler<ValidationExceptionHandler>();
 builder.Services.AddProblemDetails();
 
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
+builder.Services.AddTicketHubSwagger();
+
+// B7: xác thực bằng JWT (luật kiểm tra token lấy từ mục Jwt) và phân quyền theo vai trò.
+builder.Services.AddTicketHubAuthentication();
 
 // B6: cấu hình đọc theo lớp, lớp sau ghi đè lớp trước:
 //   appsettings.json -> appsettings.{Môi trường}.json -> user-secrets (Development) -> biến môi trường -> tham số dòng lệnh.
@@ -67,9 +71,16 @@ if (database.ApplyMigrationsOnStartup || database.SeedSampleData)
     if (database.SeedSampleData)
     {
         await SampleDataSeeder.SeedAsync(context);
+
+        // Tài khoản mẫu (mục Seed:Users, chỉ có ở Development) để thử phân quyền ngay.
+        await scope.ServiceProvider.GetRequiredService<DevelopmentUserSeeder>().SeedAsync();
     }
 }
 app.UseExceptionHandler();
+
+// Thứ tự bắt buộc: xác thực (đọc token, biết "ai đang gọi") trước, rồi mới phân quyền (kiểm tra "được làm gì").
+app.UseAuthentication();
+app.UseAuthorization();
 
 app.MapControllers();
 

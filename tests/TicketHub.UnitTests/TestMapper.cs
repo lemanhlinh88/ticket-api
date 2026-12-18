@@ -1,6 +1,7 @@
 using AutoMapper;
 using AutoMapper.EquivalencyExpression;
 using Microsoft.Extensions.Logging.Abstractions;
+using TicketHub.Business.Auth;
 using TicketHub.Business.Events;
 
 namespace TicketHub.UnitTests;
@@ -13,6 +14,7 @@ internal static class TestMapper
         {
             configuration.AddCollectionMappers();
             configuration.AddProfile<EventProfile>();
+            configuration.AddProfile<AuthProfile>();
         },
         NullLoggerFactory.Instance);
 
