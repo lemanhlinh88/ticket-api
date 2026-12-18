@@ -281,6 +281,10 @@ public sealed class AppConfigurationTests : IDisposable
             configuration.AsEnumerable(),
             pair => pair.Value is not null && pair.Key.Split(":")[^1].Equals("Password", StringComparison.OrdinalIgnoreCase));
         Assert.Empty(configuration.GetSection("Seed:Users").GetChildren());
+
+        // B8: secret gốc của client dịch vụ và danh sách client chỉ có ở Development; nơi khác lấy từ biến môi trường hoặc Vault.
+        Assert.Null(configuration["ServiceAuth:ClientSecret"]);
+        Assert.Empty(configuration.GetSection("ServiceClients:Clients").GetChildren());
     }
 
     [Theory]

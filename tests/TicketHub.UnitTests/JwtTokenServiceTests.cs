@@ -212,4 +212,54 @@ public class JwtTokenServiceTests
     {
         Assert.ThrowsAny<Exception>(() => Validate(garbage));
     }
+
+    // ---- Token dịch vụ (client credentials, B8) ----
+
+    private static string ServiceToken(DateTimeOffset now, TimeSpan? lifetime = null) =>
+        ServiceAt(now).CreateServiceToken("dich-vu-bao-cao", lifetime ?? TimeSpan.FromMinutes(15)).Value;
+
+    [Fact]
+    public void A_service_token_carries_the_client_id_and_the_service_role_but_no_person_data()
+    {
+        var token = Read(ServiceToken(DateTimeOffset.UtcNow));
+
+        Assert.Equal(("dich-vu-bao-cao", "dich-vu-bao-cao", AuthRoles.Service), (token.Subject, token.Claims.Single(c => c.Type == AuthClaims.ClientId).Value, token.Claims.Single(c => c.Type == AuthClaims.Role).Value));
+        Assert.DoesNotContain(token.Claims, c => c.Type is AuthClaims.Email or AuthClaims.Name);
+    }
+
+    [Fact]
+    public void A_service_token_lives_for_the_requested_lifetime_not_the_user_lifetime()
+    {
+        var now = DateTimeOffset.UtcNow;
+
+        var issued = ServiceAt(now).CreateServiceToken("dich-vu-bao-cao", TimeSpan.FromMinutes(5));
+
+        Assert.Equal(now.UtcDateTime.AddMinutes(5), issued.ExpiresAt);
+        Assert.Equal(issued.ExpiresAt, Read(issued.Value).ValidTo, TimeSpan.FromSeconds(1));
+    }
+
+    [Fact]
+    public void A_service_token_passes_the_same_validation_as_a_user_token_and_has_the_service_role()
+    {
+        var principal = Validate(ServiceToken(DateTimeOffset.UtcNow));
+
+        Assert.True(principal.IsInRole(AuthRoles.Service));
+        Assert.False(principal.IsInRole(AuthRoles.Admin));
+    }
+
+    [Fact]
+    public void An_expired_service_token_is_rejected()
+    {
+        string expired = ServiceToken(DateTimeOffset.UtcNow.AddHours(-1), TimeSpan.FromMinutes(15));
+
+        Assert.Throws<SecurityTokenExpiredException>(() => Validate(expired));
+    }
+
+    [Fact]
+    public void Two_service_tokens_for_the_same_client_are_different()
+    {
+        var now = DateTimeOffset.UtcNow;
+
+        Assert.NotEqual(ServiceToken(now), ServiceToken(now));
+    }
 }

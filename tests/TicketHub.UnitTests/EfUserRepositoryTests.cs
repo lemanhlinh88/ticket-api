@@ -130,9 +130,9 @@ public sealed class EfUserRepositoryTests : IDisposable
     [Fact]
     public async Task TryAdd_lets_an_unrelated_database_error_through_instead_of_calling_it_a_duplicate()
     {
-        // PasswordHash rỗng (null) vi phạm ràng buộc NOT NULL: lỗi lưu nhưng không phải trùng email, không được nuốt.
+        // Tên hiển thị rỗng (null) vi phạm ràng buộc NOT NULL: lỗi lưu nhưng không phải trùng email, không được nuốt.
         var broken = NewUser();
-        broken.PasswordHash = null!;
+        broken.DisplayName = null!;
 
         await Assert.ThrowsAsync<DbUpdateException>(() => new EfUserRepository(NewContext()).TryAddAsync(broken));
     }
@@ -223,5 +223,75 @@ public sealed class EfUserRepositoryTests : IDisposable
     public async Task UpdateRole_returns_false_for_an_unknown_user()
     {
         Assert.False(await new EfUserRepository(NewContext()).UpdateRoleAsync(Guid.NewGuid(), UserRole.Admin));
+    }
+    // ---- Đăng nhập Google (B8) ----
+
+    private static User NewGoogleUser(string subject, string email = "google.user@example.com") => new()
+    {
+        Id = Guid.NewGuid(),
+        Email = email,
+        DisplayName = "Người Google",
+        PasswordHash = null,
+        GoogleSubject = subject,
+        Role = UserRole.Customer,
+        CreatedAt = new DateTime(2026, 12, 18, 0, 0, 0, DateTimeKind.Utc)
+    };
+
+    [Fact]
+    public async Task A_google_only_account_is_saved_without_a_password_hash()
+    {
+        var user = NewGoogleUser("108234567890");
+        await new EfUserRepository(NewContext()).TryAddAsync(user);
+
+        var stored = await new EfUserRepository(NewContext()).FindByEmailAsync(user.Email);
+
+        Assert.Equal((null, "108234567890"), (stored!.PasswordHash, stored.GoogleSubject));
+    }
+
+    [Fact]
+    public async Task FindByGoogleSubject_returns_the_account_with_that_subject()
+    {
+        var user = NewGoogleUser("108234567890");
+        await new EfUserRepository(NewContext()).TryAddAsync(user);
+        await new EfUserRepository(NewContext()).TryAddAsync(NewGoogleUser("999", "khac@example.com"));
+
+        var found = await new EfUserRepository(NewContext()).FindByGoogleSubjectAsync("108234567890");
+
+        Assert.Equal(user.Id, found!.Id);
+    }
+
+    [Fact]
+    public async Task FindByGoogleSubject_returns_null_for_an_unknown_subject()
+    {
+        Assert.Null(await new EfUserRepository(NewContext()).FindByGoogleSubjectAsync("khong-co"));
+    }
+
+    [Fact]
+    public async Task Password_accounts_have_no_google_subject_and_never_match_a_lookup()
+    {
+        await new EfUserRepository(NewContext()).TryAddAsync(NewUser());
+
+        Assert.Null(await new EfUserRepository(NewContext()).FindByGoogleSubjectAsync(string.Empty));
+    }
+
+    [Fact]
+    public async Task Many_accounts_without_a_google_subject_can_coexist()
+    {
+        var repository = new EfUserRepository(NewContext());
+        var second = NewUser();
+        second.Email = "hai@example.com";
+
+        var results = new[] { await repository.TryAddAsync(NewUser()), await repository.TryAddAsync(second) };
+
+        Assert.All(results, Assert.True);
+    }
+
+    [Fact]
+    public async Task The_same_google_account_cannot_be_linked_to_two_users()
+    {
+        await new EfUserRepository(NewContext()).TryAddAsync(NewGoogleUser("108234567890", "mot@example.com"));
+
+        // Khác email nhưng cùng "sub": chỉ mục duy nhất của GoogleSubject chặn. Đây không phải trùng email nên lỗi phải đi tiếp.
+        await Assert.ThrowsAsync<DbUpdateException>(() => new EfUserRepository(NewContext()).TryAddAsync(NewGoogleUser("108234567890", "hai@example.com")));
     }
 }

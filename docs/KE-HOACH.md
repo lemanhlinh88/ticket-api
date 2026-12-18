@@ -41,7 +41,7 @@ Backend đi qua 7 giai đoạn, từ một API CRUD đến hệ thống microser
 ### Giai đoạn 1 – Người dùng và bảo mật
 
 - [x] **B7 · BCrypt.Net-Next 4.0.3 + System.IdentityModel.Tokens.Jwt 8.23.0** — đăng ký, đăng nhập; vai trò Khách, Ban tổ chức, Admin. Học: hash mật khẩu, cấp và kiểm tra token.
-- [ ] **B8 · Protocols.OpenIdConnect 8.23.0, Duende.IdentityModel 8.1.0** — đăng nhập bằng Google; client credentials khi service gọi service. Học: luồng OIDC.
+- [x] **B8 · Protocols.OpenIdConnect 8.23.0, Duende.IdentityModel 8.1.0** — đăng nhập bằng Google; client credentials khi service gọi service. Học: luồng OIDC.
 - [ ] **B9 · Novell.Directory.Ldap 4.0.0 + System.DirectoryServices.AccountManagement** — nhân viên ban tổ chức đăng nhập bằng tài khoản công ty (OpenLDAP trong Docker). Học: bind, search LDAP; khác nhau giữa chạy Linux và Windows.
 - [ ] **B10 · HtmlSanitizer 9.0.892** — lọc HTML mô tả sự kiện trước khi lưu. Học: phòng chống XSS.
 - [ ] **B11 · VaultSharp 1.17.5.1** — chuyển chuỗi kết nối và khóa JWT vào Vault. Học: quản lý secret.

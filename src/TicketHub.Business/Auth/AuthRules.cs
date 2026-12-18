@@ -68,6 +68,26 @@ internal static class AuthRules
         }
     }
 
+    /// <summary>
+    /// id_token của Google dài vài trăm đến vài nghìn ký tự; giới hạn trên chặn việc gửi chuỗi khổng lồ bắt máy chủ phân tích.
+    /// </summary>
+    public const int IdTokenMaxLength = 8192;
+
+    public const int NonceMaxLength = 256;
+
+    public static IEnumerable<ValidationResult> ValidateGoogleLogin(GoogleLoginModel model)
+    {
+        if (string.IsNullOrWhiteSpace(model.IdToken) || model.IdToken.Length > IdTokenMaxLength)
+        {
+            yield return new ValidationResult("id_token không hợp lệ.", [nameof(GoogleLoginModel.IdToken)]);
+        }
+
+        if (model.Nonce is { Length: > NonceMaxLength })
+        {
+            yield return new ValidationResult($"nonce tối đa {NonceMaxLength} ký tự.", [nameof(GoogleLoginModel.Nonce)]);
+        }
+    }
+
     public static IEnumerable<ValidationResult> ValidateEmail(string? email, string member)
     {
         if (string.IsNullOrWhiteSpace(email))

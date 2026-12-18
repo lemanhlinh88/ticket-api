@@ -3,6 +3,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Protocols;
+using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using TicketHub.Business.Auth;
 using TicketHub.Business.Common.Behaviors;
 using TicketHub.Business.Notifications;
@@ -55,6 +57,9 @@ public static class BusinessServiceCollectionExtensions
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
+        AddGoogleLogin(services, configuration);
+        AddServiceClients(services, configuration);
+
         services.AddOptions<SeedOptions>()
             .Bind(configuration.GetSection(SeedOptions.SectionName))
             .ValidateDataAnnotations()
@@ -68,6 +73,39 @@ public static class BusinessServiceCollectionExtensions
         services.AddSingleton<ITokenService, JwtTokenService>();
 
         services.AddScoped<DevelopmentUserSeeder>();
+    }
+
+    private static void AddGoogleLogin(IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddOptions<GoogleOptions>()
+            .Bind(configuration.GetSection(GoogleOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        // Tài liệu discovery và khóa công khai của Google tải qua IHttpClientFactory (xem HttpsDocumentRetriever), giữ trong bộ nhớ
+        // và tự làm mới. Singleton: mọi request dùng chung một bộ nhớ khóa, không tải lại ở mỗi lần đăng nhập.
+        services.AddHttpClient(HttpsDocumentRetriever.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(10));
+        services.TryAddSingleton<IConfigurationManager<OpenIdConnectConfiguration>>(serviceProvider => new ConfigurationManager<OpenIdConnectConfiguration>(
+            serviceProvider.GetRequiredService<IOptions<GoogleOptions>>().Value.GetMetadataAddress().ToString(),
+            new OpenIdConnectConfigurationRetriever(),
+            new HttpsDocumentRetriever(serviceProvider.GetRequiredService<IHttpClientFactory>())));
+        services.AddSingleton<IGoogleTokenValidator, OidcGoogleTokenValidator>();
+    }
+
+    private static void AddServiceClients(IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddOptions<ServiceClientsOptions>()
+            .Bind(configuration.GetSection(ServiceClientsOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        services.AddOptions<ServiceAuthOptions>()
+            .Bind(configuration.GetSection(ServiceAuthOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        services.AddHttpClient(ServiceTokenProvider.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(10));
+        services.AddSingleton<IServiceTokenProvider, ServiceTokenProvider>();
     }
 
     private static void AddWebhookNotifier(IServiceCollection services, IConfiguration configuration)

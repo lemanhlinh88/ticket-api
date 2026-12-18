@@ -38,6 +38,7 @@ public class SwaggerSecurityTests(TicketHubApiFactory factory) : IClassFixture<T
     [InlineData("/api/v{version}/events/{id}", "delete")]
     [InlineData("/api/v{version}/auth/me", "get")]
     [InlineData("/api/v{version}/users/{id}/role", "put")]
+    [InlineData("/api/v{version}/service/ping", "get")]
     public async Task Endpoints_that_need_a_login_show_the_lock(string path, string method)
     {
         Assert.True(RequiresBearer(await LoadDocumentAsync(), path, method));
@@ -48,6 +49,8 @@ public class SwaggerSecurityTests(TicketHubApiFactory factory) : IClassFixture<T
     [InlineData("/api/v{version}/events/{id}", "get")]
     [InlineData("/api/v{version}/auth/register", "post")]
     [InlineData("/api/v{version}/auth/login", "post")]
+    [InlineData("/api/v{version}/auth/google", "post")]
+    [InlineData("/connect/token", "post")]
     public async Task Endpoints_anyone_can_call_show_no_lock(string path, string method)
     {
         Assert.False(RequiresBearer(await LoadDocumentAsync(), path, method));

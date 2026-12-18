@@ -26,8 +26,17 @@ public class User
 
     public string DisplayName { get; set; } = string.Empty;
 
-    /// <summary>Chuỗi băm BCrypt (đã gồm muối và hệ số công việc), đủ để kiểm tra mật khẩu mà không cần cột riêng cho muối.</summary>
-    public string PasswordHash { get; set; } = string.Empty;
+    /// <summary>
+    /// Chuỗi băm BCrypt (đã gồm muối và hệ số công việc), đủ để kiểm tra mật khẩu mà không cần cột riêng cho muối.
+    /// Null với tài khoản chỉ đăng nhập bằng Google (chưa bao giờ đặt mật khẩu): đăng nhập bằng mật khẩu với tài khoản này luôn thất bại.
+    /// </summary>
+    public string? PasswordHash { get; set; }
+
+    /// <summary>
+    /// Mã định danh của người dùng ở Google (claim "sub" của id_token), duy nhất và không đổi theo thời gian, khác với email có thể đổi.
+    /// Null với tài khoản đăng ký bằng mật khẩu. Dùng "sub" để nhận ra người đã đăng nhập Google, không dùng email.
+    /// </summary>
+    public string? GoogleSubject { get; set; }
 
     public UserRole Role { get; set; } = UserRole.Customer;
 

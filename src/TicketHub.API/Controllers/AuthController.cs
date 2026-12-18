@@ -50,9 +50,29 @@ public class AuthController(ISender sender) : ControllerBase
         return Ok(token);
     }
 
+    /// <summary>
+    /// POST /api/v1/auth/google — đăng nhập bằng Google: client gửi id_token nhận từ Google, API kiểm tra rồi cấp JWT của TicketHub.
+    /// 401 khi id_token không hợp lệ, 403 khi Google không xác nhận email, 409 khi email đã thuộc tài khoản khác, 404 khi tính năng đang tắt.
+    /// </summary>
+    [HttpPost("google")]
+    [AllowAnonymous]
+    public async Task<ActionResult<TokenDto>> Google([FromBody] GoogleLoginModel model, CancellationToken cancellationToken)
+    {
+        GoogleLoginResult result = await sender.Send(new GoogleLoginCommand(model), cancellationToken);
+
+        return result.Status switch
+        {
+            GoogleLoginStatus.Success => Ok(result.Token),
+            GoogleLoginStatus.Disabled => Problem(statusCode: StatusCodes.Status404NotFound, title: "Đăng nhập bằng Google chưa được bật."),
+            GoogleLoginStatus.EmailNotVerified => Problem(statusCode: StatusCodes.Status403Forbidden, title: "Google chưa xác nhận email của tài khoản này."),
+            GoogleLoginStatus.EmailInUse => Problem(statusCode: StatusCodes.Status409Conflict, title: "Email này đã được đăng ký bằng cách khác. Hãy đăng nhập bằng mật khẩu."),
+            _ => Problem(statusCode: StatusCodes.Status401Unauthorized, title: "id_token không hợp lệ.")
+        };
+    }
+
     /// <summary>GET /api/v1/auth/me — thông tin người đang đăng nhập, đọc từ token (không hỏi database). Không có token hợp lệ thì 401.</summary>
     [HttpGet("me")]
-    [Authorize]
+    [Authorize(Roles = AuthRoles.AnyUser)]
     public ActionResult<UserDto> Me()
     {
         if (!User.TryGetId(out Guid id))
