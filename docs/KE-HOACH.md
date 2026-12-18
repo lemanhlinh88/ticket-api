@@ -44,7 +44,7 @@ Backend đi qua 7 giai đoạn, từ một API CRUD đến hệ thống microser
 - [x] **B8 · Protocols.OpenIdConnect 8.23.0, Duende.IdentityModel 8.1.0** — đăng nhập bằng Google; client credentials khi service gọi service. Học: luồng OIDC.
 - [x] **B9 · Novell.Directory.Ldap 4.0.0 + System.DirectoryServices.AccountManagement** — nhân viên ban tổ chức đăng nhập bằng tài khoản công ty (OpenLDAP trong Docker). Học: bind, search LDAP; khác nhau giữa chạy Linux và Windows.
 - [x] **B10 · HtmlSanitizer 9.2.1039** — lọc HTML mô tả sự kiện trước khi lưu. Học: phòng chống XSS. (Dùng 9.2.1039 thay cho 9.0.892 ghi ban đầu vì 9.0.892 có lỗ hổng mức cao đã công bố.)
-- [ ] **B11 · VaultSharp 1.17.5.1** — chuyển chuỗi kết nối và khóa JWT vào Vault. Học: quản lý secret.
+- [x] **B11 · VaultSharp 1.17.5.1** — chuyển chuỗi kết nối và khóa JWT vào Vault. Học: quản lý secret.
 - [ ] **B12 · System.Security.Permissions, Cryptography.Xml** — ký và kiểm tra XML (ví dụ file cấu hình vé). Học: ký số XML.
 
 ### Giai đoạn 2 – File và tài liệu

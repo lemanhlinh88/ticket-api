@@ -14,7 +14,7 @@ namespace TicketHub.UnitTests;
 /// Chạy toàn bộ API thật (middleware, controller, MediatR, JWT) trong bộ nhớ, chỉ đổi SQL Server thành SQLite trong RAM.
 /// Dùng để kiểm tra những thứ chỉ lộ ra khi cả chuỗi HTTP chạy cùng nhau, như thứ tự xác thực rồi phân quyền, mã 401 và 403.
 /// </summary>
-public sealed class TicketHubApiFactory : WebApplicationFactory<Program>
+public class TicketHubApiFactory : WebApplicationFactory<Program>
 {
     public const string ServiceClientId = "dich-vu-thu-nghiem";
 
