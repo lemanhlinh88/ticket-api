@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cấu hình đo độ phủ (coverlet.collector). Chạy qua scripts/coverage.ps1 (script truyền file này cho dotnet test bằng tham số settings). -->
+<RunSettings>
+  <DataCollectionRunSettings>
+    <DataCollectors>
+      <DataCollector friendlyName="XPlat Code Coverage">
+        <Configuration>
+          <Format>cobertura</Format>
+          <!--
+            Migrations: code do EF Core sinh ra, không có logic để kiểm.
+            Program.cs: chỉ lắp các dịch vụ và middleware (composition root), kiểm bằng cách chạy API thật chứ không bằng unit test.
+          -->
+          <ExcludeByFile>**/Migrations/**/*.cs,**/Program.cs</ExcludeByFile>
+          <!-- Chỉ đo code của dự án, không đo thư viện bên ngoài. -->
+          <Include>[TicketHub.*]*</Include>
+          <Exclude>[TicketHub.UnitTests]*</Exclude>
+        </Configuration>
+      </DataCollector>
+    </DataCollectors>
+  </DataCollectionRunSettings>
+</RunSettings>

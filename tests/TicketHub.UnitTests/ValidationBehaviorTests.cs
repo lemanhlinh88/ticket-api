@@ -21,6 +21,12 @@ public class ValidationBehaviorTests
         public IEnumerable<ValidationResult> Validate(ValidationContext validationContext) => [];
     }
 
+    /// <summary>Request tự trả về lỗi theo ý test: lỗi cấp đối tượng (không gắn trường nào) hoặc lỗi không có thông báo.</summary>
+    private class CustomErrorRequest(params ValidationResult[] errors) : IRequest<string>, IValidatableObject
+    {
+        public IEnumerable<ValidationResult> Validate(ValidationContext validationContext) => errors;
+    }
+
     private static RequestHandlerDelegate<string> Next(Action? onCalled = null) => _ =>
     {
         onCalled?.Invoke();
@@ -66,5 +72,38 @@ public class ValidationBehaviorTests
         var result = await new ValidationBehavior<PlainRequest, string>().Handle(new PlainRequest(), Next(), CancellationToken.None);
 
         Assert.Equal("đã chạy handler", result);
+    }
+
+    [Fact]
+    public async Task Error_that_belongs_to_no_field_is_reported_under_an_empty_key()
+    {
+        var request = new CustomErrorRequest(new ValidationResult("Tổng giá trị đơn không hợp lệ."));
+
+        var exception = await Assert.ThrowsAsync<RequestValidationException>(() =>
+            new ValidationBehavior<CustomErrorRequest, string>().Handle(request, Next(), CancellationToken.None));
+
+        Assert.Equal("Tổng giá trị đơn không hợp lệ.", Assert.Single(exception.Errors[string.Empty]));
+    }
+
+    [Fact]
+    public async Task Error_without_a_message_gets_a_default_message()
+    {
+        var request = new CustomErrorRequest(new ValidationResult(null, ["Name"]));
+
+        var exception = await Assert.ThrowsAsync<RequestValidationException>(() =>
+            new ValidationBehavior<CustomErrorRequest, string>().Handle(request, Next(), CancellationToken.None));
+
+        Assert.Equal("Giá trị không hợp lệ.", Assert.Single(exception.Errors["Name"]));
+    }
+
+    [Fact]
+    public async Task Several_errors_on_the_same_field_are_grouped_together()
+    {
+        var request = new CustomErrorRequest(new ValidationResult("Lỗi một.", ["Name"]), new ValidationResult("Lỗi hai.", ["Name"]));
+
+        var exception = await Assert.ThrowsAsync<RequestValidationException>(() =>
+            new ValidationBehavior<CustomErrorRequest, string>().Handle(request, Next(), CancellationToken.None));
+
+        Assert.Equal(["Lỗi một.", "Lỗi hai."], exception.Errors["Name"]);
     }
 }

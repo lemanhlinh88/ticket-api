@@ -259,6 +259,23 @@ public sealed class EfEventRepositoryTests : IDisposable
         Assert.Equal(2, found!.TicketTypes.Count);
     }
 
+    [Fact]
+    public async Task Update_gives_a_new_id_to_a_ticket_type_that_arrives_without_one()
+    {
+        var concert = Concert();
+        await SeedAsync(concert);
+        var changed = NewEvent(concert.Event.Name, concert.Event.StartsAt, "Nhà hát Lớn Hà Nội");
+        changed.Event.Id = concert.Event.Id;
+        var withoutId = Vip();
+        withoutId.Id = Guid.Empty;
+        changed.TicketTypes = [..changed.TicketTypes, withoutId];
+
+        await QueryAsync(r => r.UpdateAsync(changed));
+
+        var found = await QueryAsync(r => r.GetByIdAsync(concert.Event.Id));
+        Assert.DoesNotContain(found!.TicketTypes, t => t.Id == Guid.Empty);
+        Assert.Equal(2, found.TicketTypes.Count);
+    }
     // ---- Xóa ----
 
     [Fact]
