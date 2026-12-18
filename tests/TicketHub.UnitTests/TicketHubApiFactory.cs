@@ -4,6 +4,8 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
+using TicketHub.Business.Auth;
 using TicketHub.Data.Persistence;
 
 namespace TicketHub.UnitTests;
@@ -14,6 +16,11 @@ namespace TicketHub.UnitTests;
 /// </summary>
 public sealed class TicketHubApiFactory : WebApplicationFactory<Program>
 {
+    public const string ServiceClientId = "dich-vu-thu-nghiem";
+
+    /// <summary>Cố ý có khoảng trắng, dấu cộng, dấu hai chấm, phần trăm và chữ có dấu: để test thấy ngay nếu mã hóa form của tiêu đề Basic làm hỏng secret.</summary>
+    public const string ServiceClientSecret = "bi mat+1:100%/ü";
+
     private readonly SqliteConnection _connection = new("DataSource=:memory:;Foreign Keys=False");
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -27,6 +34,14 @@ public sealed class TicketHubApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Jwt:Audience", TestConfiguration.FakeAudience);
         builder.UseSetting("Jwt:SigningKey", TestConfiguration.FakeJwtSigningKey);
         builder.UseSetting("Password:WorkFactor", "4");
+
+        // Một client dịch vụ (client credentials, B8): máy chủ chỉ giữ chuỗi băm, còn client dùng secret gốc.
+        builder.UseSetting("ServiceClients:Clients:0:ClientId", ServiceClientId);
+        builder.UseSetting("ServiceClients:Clients:0:SecretHash", new BcryptPasswordHasher(Options.Create(new PasswordOptions { WorkFactor = 4 })).Hash(ServiceClientSecret));
+        builder.UseSetting("ServiceAuth:Enabled", "true");
+        builder.UseSetting("ServiceAuth:Authority", "http://localhost");
+        builder.UseSetting("ServiceAuth:ClientId", ServiceClientId);
+        builder.UseSetting("ServiceAuth:ClientSecret", ServiceClientSecret);
 
         builder.ConfigureServices(services =>
         {

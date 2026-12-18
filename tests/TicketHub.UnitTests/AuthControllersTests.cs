@@ -200,11 +200,12 @@ public class AuthControllersTests
     }
 
     [Fact]
-    public void Me_needs_any_logged_in_user_but_no_particular_role()
+    public void Me_is_open_to_every_user_role_but_not_to_service_accounts()
     {
         var authorize = AuthorizeOn(typeof(AuthController), nameof(AuthController.Me));
 
         Assert.NotNull(authorize);
-        Assert.Null(authorize.Roles);
+        Assert.Equal(AuthRoles.AnyUser, authorize.Roles);
+        Assert.DoesNotContain(AuthRoles.Service, authorize.Roles!.Split(","));
     }
 }

@@ -14,6 +14,41 @@ public class LoginModel
     public string Password { get; set; } = string.Empty;
 }
 
+/// <summary>
+/// Dữ liệu client gửi lên khi đăng nhập bằng Google: id_token mà Google đã cấp cho trình duyệt (sau khi người dùng đồng ý).
+/// <see cref="Nonce"/> nên có: là giá trị client đã gửi cho Google lúc bắt đầu, và id_token trả về phải mang đúng giá trị đó (chống phát lại).
+/// </summary>
+public class GoogleLoginModel
+{
+    public string IdToken { get; set; } = string.Empty;
+    public string? Nonce { get; set; }
+}
+
+public enum GoogleLoginStatus
+{
+    Success,
+
+    /// <summary>Tính năng đang tắt (Google:Enabled = false).</summary>
+    Disabled,
+
+    /// <summary>id_token sai chữ ký, sai nơi cấp, sai ứng dụng, hết hạn, sai nonce hoặc thiếu thông tin cần thiết.</summary>
+    InvalidToken,
+
+    /// <summary>Google không xác nhận người này sở hữu email.</summary>
+    EmailNotVerified,
+
+    /// <summary>Email đã thuộc về một tài khoản khác (đăng ký bằng mật khẩu hoặc liên kết với Google khác).</summary>
+    EmailInUse
+}
+
+public class GoogleLoginResult
+{
+    public GoogleLoginStatus Status { get; init; }
+
+    /// <summary>Chỉ có khi <see cref="Status"/> là Success.</summary>
+    public TokenDto? Token { get; init; }
+}
+
 /// <summary>Vai trò mới, viết bằng tên: Customer, Organizer hoặc Admin (không phân biệt hoa thường).</summary>
 public class UpdateUserRoleModel
 {
@@ -21,6 +56,27 @@ public class UpdateUserRoleModel
 }
 
 /// <summary>Thông tin người dùng trả ra API. Không bao giờ có mật khẩu hay chuỗi băm.</summary>
+/// <summary>Phản hồi token của OAuth 2.0 (RFC 6749 mục 5.1). Tên trường viết snake_case đúng chuẩn, nên không dùng quy ước camelCase của API.</summary>
+public class OAuthTokenResponse
+{
+    [System.Text.Json.Serialization.JsonPropertyName("access_token")]
+    public string AccessToken { get; set; } = string.Empty;
+
+    [System.Text.Json.Serialization.JsonPropertyName("token_type")]
+    public string TokenType { get; set; } = "Bearer";
+
+    /// <summary>Số giây token còn hiệu lực.</summary>
+    [System.Text.Json.Serialization.JsonPropertyName("expires_in")]
+    public int ExpiresIn { get; set; }
+}
+
+/// <summary>Kết quả xin token client credentials: hoặc token, hoặc mã lỗi OAuth (invalid_client, invalid_request, ...).</summary>
+public class ClientCredentialsResult
+{
+    public OAuthTokenResponse? Token { get; init; }
+    public string? Error { get; init; }
+}
+
 public class UserDto
 {
     public Guid Id { get; set; }

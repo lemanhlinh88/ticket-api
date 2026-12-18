@@ -1,6 +1,6 @@
 # ticket-api – Backend TicketHub (.NET 10)
 
-Dự án học theo kế hoạch "Kế hoạch học TicketHub". Hiện đang ở **bước B7**: API CRUD sự kiện lưu trong SQL Server qua EF Core, tách thành Command và Query bằng MediatR (Pipeline Behavior kiểm tra dữ liệu và ghi log), map dữ liệu bằng AutoMapper, quản lý danh sách hạng vé của từng sự kiện, có Swagger và versioning theo URL, bộ unit test phủ toàn bộ code có logic (đo bằng coverlet), cấu hình theo môi trường bằng Options pattern, một client webhook dùng IHttpClientFactory, và đăng ký, đăng nhập bằng BCrypt + JWT với ba vai trò (Khách, Ban tổ chức, Admin).
+Dự án học theo kế hoạch "Kế hoạch học TicketHub". Hiện đang ở **bước B8**: API CRUD sự kiện lưu trong SQL Server qua EF Core, tách thành Command và Query bằng MediatR (Pipeline Behavior kiểm tra dữ liệu và ghi log), map dữ liệu bằng AutoMapper, quản lý danh sách hạng vé của từng sự kiện, có Swagger và versioning theo URL, bộ unit test phủ toàn bộ code có logic (đo bằng coverlet), cấu hình theo môi trường bằng Options pattern, một client webhook dùng IHttpClientFactory, và đăng ký, đăng nhập bằng BCrypt + JWT với ba vai trò (Khách, Ban tổ chức, Admin), đăng nhập bằng Google (OpenID Connect) và client credentials cho dịch vụ gọi dịch vụ.
 
 ## Chạy
 
@@ -167,17 +167,72 @@ dotnet run --project src/TicketHub.API --no-launch-profile
 - **Tạo Admin đầu tiên ở môi trường thật:** chưa có endpoint (cố ý, vì không có cách an toàn để tự phong Admin qua API). Đăng ký tài khoản bình thường rồi đổi vai trò thẳng trong database: `UPDATE Users SET Role = 'Admin' WHERE Email = '...'`.
 - **Swagger:** có nút Authorize (dán token lấy từ login); chỉ endpoint cần đăng nhập mới hiện ổ khóa.
 - **Cấu trúc:** `Business/Auth` (băm mật khẩu, cấp token, ba command, seeder), `Data` (entity `User`, bảng `Users` với chỉ mục email duy nhất và không có khóa ngoại, `EfUserRepository`), `API` (`AuthController`, `UsersController`, cấu hình JwtBearer). Email được chuẩn hóa (cắt khoảng trắng, chữ thường) trước khi lưu và tra cứu.
-- **Test:** ngoài test đơn vị, `TicketHubApiFactory` chạy cả API thật (middleware, controller, MediatR, JWT) trong bộ nhớ với SQLite để kiểm tra mã 401/403, thứ tự xác thực rồi phân quyền, và vòng đăng ký, đăng nhập, đổi vai trò. Số liệu khi hoàn thành B7: 399 test, phủ 100% số dòng và khoảng 95% số nhánh (đo bằng `./scripts/coverage.ps1`).
+- **Test:** ngoài test đơn vị, `TicketHubApiFactory` chạy cả API thật (middleware, controller, MediatR, JWT) trong bộ nhớ với SQLite để kiểm tra mã 401/403, thứ tự xác thực rồi phân quyền, và vòng đăng ký, đăng nhập, đổi vai trò. Số liệu khi hoàn thành B8: 572 test, phủ 100% số dòng và khoảng 96% số nhánh (đo bằng `./scripts/coverage.ps1`).
 
 **Giới hạn đã biết (chưa làm trong B7):**
 - Chưa có refresh token và chưa thu hồi được token đã cấp: token hết hạn mới hết hiệu lực (mặc định 60 phút).
 - Chưa giới hạn số lần đăng nhập sai (rate limiting, khóa tạm tài khoản), nên có thể bị dò mật khẩu bằng cách thử liên tục. Cần làm trước khi đưa ra môi trường thật.
 - Chưa xác minh email, chưa có quên mật khẩu hay đổi mật khẩu.
 - Sự kiện chưa có chủ sở hữu: mọi Ban tổ chức đều sửa, xóa được mọi sự kiện.
-- Đăng nhập Google và OIDC làm ở B8, tài khoản công ty qua LDAP ở B9.
+- Tài khoản công ty qua LDAP làm ở B9.
+
+## Đăng nhập Google và client credentials (B8)
+
+Hai luồng OAuth 2.0 / OpenID Connect khác nhau, cùng tạo ra JWT mà phần còn lại của API đã biết kiểm tra.
+
+### 1. Đăng nhập bằng Google (OIDC)
+`POST /api/v1/auth/google` với `{ "idToken": "...", "nonce": "..." }`.
+
+**Luồng:** trình duyệt chuyển người dùng sang Google (client lo bước này, F15 sẽ làm bằng oidc-client) → Google trả `id_token` cho trình duyệt → trình duyệt gửi `id_token` cho API → API kiểm tra rồi cấp **JWT của chính TicketHub**. Nhờ vậy mọi endpoint phía sau chỉ phải hiểu một loại token.
+
+**API kiểm tra `id_token` như thế nào** (`OidcGoogleTokenValidator`, dùng `Microsoft.IdentityModel.Protocols.OpenIdConnect`):
+- Tải tài liệu discovery ở `{Google:Authority}/.well-known/openid-configuration` rồi lấy khóa công khai ở `jwks_uri`. Khóa được giữ trong bộ nhớ và tự làm mới; khi Google xoay khóa (token ký bằng khóa mới chưa có trong bộ nhớ) thì làm mới đúng một lần rồi thử lại. Token rác với khóa đã biết thì không làm API gọi sang Google.
+- Kiểm tra chữ ký **RS256** (ghim thuật toán, nên token tự khai HS256 dùng khóa công khai làm secret, hay token không chữ ký, đều bị từ chối), `iss` (cả hai dạng `https://accounts.google.com` và `accounts.google.com`), `aud` (phải là `Google:ClientId` của mình, nếu không token Google cấp cho ứng dụng khác của kẻ gian cũng vào được) và hạn dùng (lệch đồng hồ tối đa 30 giây).
+- `nonce`: nếu client gửi lên thì `id_token` phải mang đúng giá trị đó (chống phát lại). Client nên luôn gửi.
+- Chỉ tải tài liệu qua **https**, qua `IHttpClientFactory` (timeout 10 giây).
+
+**Tìm hoặc tạo tài khoản:**
+- Nhận ra người dùng bằng `sub` của Google (cột `GoogleSubject`, duy nhất), **không** bằng email: email có thể đổi ở Google, `sub` thì không. Đổi email ở Google không tạo tài khoản mới và không làm mất tài khoản cũ.
+- Lần đầu: tạo tài khoản **Khách**, không có mật khẩu (`PasswordHash` null, nên đăng nhập bằng mật khẩu luôn thất bại). Đổi vai trò sau đó vẫn qua `PUT /users/{id}/role`.
+- Phải có `email_verified = true`, không thì **403**.
+- **Không tự gộp** vào tài khoản đã đăng ký bằng mật khẩu cùng email (**409**). Email đăng ký bằng mật khẩu chưa được xác minh: nếu gộp, kẻ gian đăng ký trước bằng email của nạn nhân sẽ giữ được quyền vào tài khoản mà nạn nhân tưởng là của mình.
+
+| Kết quả | Khi nào |
+| --- | --- |
+| 200 | Thành công, trả JWT giống `/auth/login` |
+| 400 | Thiếu hoặc `id_token` quá 8192 ký tự |
+| 401 | `id_token` không hợp lệ (sai chữ ký, sai `aud`, hết hạn, sai `nonce`...) |
+| 403 | Google không xác nhận email |
+| 404 | Tính năng đang tắt |
+| 409 | Email đã thuộc tài khoản đăng ký bằng mật khẩu |
+
+**Bật tính năng:** tạo "OAuth client ID" kiểu Web application ở Google Cloud Console, rồi đặt `Google:Enabled=true` và `Google:ClientId` (biến môi trường `Google__Enabled`, `Google__ClientId`). ClientId không phải bí mật. Mặc định **tắt** ở mọi file cấu hình. Test dùng một "Google giả" (cặp khóa RSA của test) nên không cần tài khoản Google; **chưa thử với Google thật** vì cần ClientId của bạn.
+
+### 2. Client credentials (dịch vụ gọi dịch vụ)
+Không có người dùng: một dịch vụ tự chứng minh bằng `client_id` và `client_secret` rồi nhận token có vai trò `Service` (RFC 6749 mục 4.4).
+
+`POST /connect/token` (form `application/x-www-form-urlencoded`, không có số phiên bản theo quy ước OIDC):
+```
+grant_type=client_credentials
+```
+- **Client xác thực** bằng tiêu đề `Authorization: Basic base64(client_id:client_secret)` (khuyến nghị; cả hai phần mã hóa dạng form trước khi ghép) hoặc bằng `client_id` và `client_secret` trong form. Gửi cả hai cách cùng lúc là `invalid_request`.
+- **Thành công:** `{ "access_token": "...", "token_type": "Bearer", "expires_in": 900 }`, kèm `Cache-Control: no-store`. Token sống `ServiceClients:TokenExpiryMinutes` (mặc định 15 phút), có claim `sub` và `client_id` bằng mã client, `role` là `Service`, không có email hay tên.
+- **Lỗi** theo RFC 6749: `invalid_client` (401, kèm `WWW-Authenticate: Basic` nếu client dùng tiêu đề Basic), `invalid_request`, `unsupported_grant_type`, `invalid_scope` (400). Client không tồn tại và secret sai cho phản hồi giống hệt nhau, và API vẫn băm một chuỗi giả để thời gian phản hồi không lộ client nào có thật. Chưa có scope nào nên gửi `scope` là `invalid_scope`.
+- **Danh sách client** ở mục `ServiceClients:Clients` (`ClientId` và `SecretHash`). Máy chủ chỉ giữ **chuỗi băm BCrypt** của secret, giống mật khẩu người dùng. Để tạo chuỗi băm, dùng `BcryptPasswordHasher` hoặc `BCrypt.Net.BCrypt.EnhancedHashPassword(secret, 12)`. Ở môi trường thật, đặt qua biến môi trường (`ServiceClients__Clients__0__ClientId`, `ServiceClients__Clients__0__SecretHash`) hoặc Vault (B11).
+- **Token dịch vụ chỉ dùng được ở nơi dành cho dịch vụ:** `GET /api/v1/service/ping` (cần vai trò `Service`, trả `clientId`). Người dùng, kể cả Admin, vào đó bị 403; ngược lại token dịch vụ bị 403 ở `POST /events`, `/auth/me` và đổi vai trò, vì `/auth/me` giờ chỉ mở cho ba vai trò người dùng.
+
+**Client phía gọi** (`ServiceTokenProvider`, dùng `RequestClientCredentialsTokenAsync` của `Duende.IdentityModel`): xin token bằng tiêu đề Basic, giữ trong bộ nhớ và dùng lại đến lúc còn 30 giây thì mới xin mới; nhiều request cùng lúc chỉ gây một lần xin. Bật bằng `ServiceAuth:Enabled`, `Authority`, `ClientId`, `ClientSecret`. Development đã trỏ sẵn về chính API này (`http://localhost:5180`) với client `tickethub-dev-service`; secret gốc và chuỗi băm tương ứng nằm trong `appsettings.Development.json` (có test bảo đảm hai giá trị luôn khớp nhau). Hiện chỉ test dùng nó; các bước sau (webhook có chữ ký ở B18, RabbitMQ ở B23) sẽ dùng khi cần gọi dịch vụ khác.
+
+### Giới hạn đã biết (chưa làm trong B8)
+- Chưa giới hạn số lần thử ở `/connect/token` và `/auth/google` (rate limiting), chưa khóa tạm client sai secret nhiều lần.
+- Chưa có refresh token, chưa thu hồi được token đã cấp (token dịch vụ hết hạn sau 15 phút, token người dùng sau 60 phút).
+- Chưa có endpoint discovery (`/.well-known/openid-configuration`) và chưa công bố khóa công khai: TicketHub ký bằng khóa đối xứng nên chỉ chính nó kiểm tra được token của mình. Khi cần dịch vụ khác tự kiểm tra token thì phải chuyển sang khóa bất đối xứng.
+- Người đã có tài khoản mật khẩu chưa thể liên kết thêm Google; muốn dùng Google phải dùng email khác. Chưa có chức năng liên kết sau khi xác minh email.
+- Chưa tự thử với Google thật (cần `Google:ClientId` của bạn); luồng được kiểm bằng "Google giả" trong test.
+
 ## Bước tiếp theo
 
-B8: đăng nhập bằng Google (OpenID Connect) và client credentials khi service gọi service.
+B9: nhân viên ban tổ chức đăng nhập bằng tài khoản công ty qua LDAP (OpenLDAP trong Docker).
 
 ## Kế hoạch học
 

@@ -17,6 +17,9 @@ public class IssuedToken(string value, DateTime expiresAt)
 public interface ITokenService
 {
     IssuedToken CreateAccessToken(User user);
+
+    /// <summary>Cấp token cho một dịch vụ (client credentials): có vai trò Service và mã client, không có email hay tên.</summary>
+    IssuedToken CreateServiceToken(string clientId, TimeSpan lifetime);
 }
 
 /// <summary>
@@ -25,20 +28,31 @@ public interface ITokenService
 /// </summary>
 public class JwtTokenService(IOptions<JwtOptions> options, TimeProvider timeProvider) : ITokenService
 {
-    public IssuedToken CreateAccessToken(User user)
-    {
-        JwtOptions settings = options.Value;
-        DateTime now = timeProvider.GetUtcNow().UtcDateTime;
-        DateTime expiresAt = now.AddMinutes(settings.ExpiryMinutes);
-
-        var claims = new[]
-        {
+    public IssuedToken CreateAccessToken(User user) => Create(
+        TimeSpan.FromMinutes(options.Value.ExpiryMinutes),
+        [
             new Claim(AuthClaims.Subject, user.Id.ToString()),
             new Claim(AuthClaims.Email, user.Email),
             new Claim(AuthClaims.Name, user.DisplayName),
-            new Claim(AuthClaims.Role, user.Role.ToString()),
-            new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
-        };
+            new Claim(AuthClaims.Role, user.Role.ToString())
+        ]);
+
+    public IssuedToken CreateServiceToken(string clientId, TimeSpan lifetime) => Create(
+        lifetime,
+        [
+            new Claim(AuthClaims.Subject, clientId),
+            new Claim(AuthClaims.ClientId, clientId),
+            new Claim(AuthClaims.Role, AuthRoles.Service)
+        ]);
+
+    private IssuedToken Create(TimeSpan lifetime, IEnumerable<Claim> identityClaims)
+    {
+        JwtOptions settings = options.Value;
+        DateTime now = timeProvider.GetUtcNow().UtcDateTime;
+        DateTime expiresAt = now.Add(lifetime);
+
+        // Mỗi token có jti riêng để phân biệt từng lần cấp (chuẩn bị cho việc thu hồi sau này).
+        Claim[] claims = [..identityClaims, new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())];
 
         var token = new JwtSecurityToken(
             settings.Issuer,

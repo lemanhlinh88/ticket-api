@@ -14,6 +14,9 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
     /// <summary>Chuỗi băm BCrypt luôn dài 60 ký tự; chừa dư để đổi thuật toán sau này không phải sửa cột.</summary>
     public const int PasswordHashMaxLength = 100;
 
+    /// <summary>Google ghi rõ "sub" dài tối đa 255 ký tự ASCII.</summary>
+    public const int GoogleSubjectMaxLength = 255;
+
     private const int RoleMaxLength = 20;
 
     public void Configure(EntityTypeBuilder<User> builder)
@@ -23,10 +26,15 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
 
         builder.Property(u => u.Email).IsRequired().HasMaxLength(EmailMaxLength);
         builder.Property(u => u.DisplayName).IsRequired().HasMaxLength(DisplayNameMaxLength);
-        builder.Property(u => u.PasswordHash).IsRequired().HasMaxLength(PasswordHashMaxLength);
+        builder.Property(u => u.PasswordHash).HasMaxLength(PasswordHashMaxLength);
+        builder.Property(u => u.GoogleSubject).HasMaxLength(GoogleSubjectMaxLength);
         builder.Property(u => u.Role).HasConversion<string>().IsRequired().HasMaxLength(RoleMaxLength);
 
         // Email duy nhất: hai người không thể đăng ký cùng một địa chỉ, kể cả khi hai request đến cùng lúc.
         builder.HasIndex(u => u.Email).IsUnique();
+
+        // Một tài khoản Google chỉ ứng với một người dùng. Nhiều dòng GoogleSubject = null (đăng ký bằng mật khẩu) vẫn hợp lệ:
+        // SQL Server tự thêm điều kiện "IS NOT NULL" cho chỉ mục duy nhất trên cột cho phép null.
+        builder.HasIndex(u => u.GoogleSubject).IsUnique();
     }
 }

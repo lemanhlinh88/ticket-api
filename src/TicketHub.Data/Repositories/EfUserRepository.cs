@@ -10,6 +10,9 @@ public class EfUserRepository(TicketHubDbContext context) : IUserRepository
     public Task<User?> FindByEmailAsync(string normalizedEmail, CancellationToken cancellationToken = default) =>
         context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Email == normalizedEmail, cancellationToken);
 
+    public Task<User?> FindByGoogleSubjectAsync(string googleSubject, CancellationToken cancellationToken = default) =>
+        context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.GoogleSubject == googleSubject, cancellationToken);
+
     public async Task<bool> TryAddAsync(User user, CancellationToken cancellationToken = default)
     {
         if (await context.Users.AnyAsync(u => u.Email == user.Email, cancellationToken))
@@ -26,7 +29,8 @@ public class EfUserRepository(TicketHubDbContext context) : IUserRepository
         }
         catch (DbUpdateException)
         {
-            // Hai request đăng ký cùng email có thể cùng qua bước kiểm tra ở trên; chỉ mục duy nhất chặn request đến sau.
+            // Hai request đăng ký cùng email (hoặc hai lần đăng nhập Google đầu tiên của cùng một người) có thể cùng qua bước kiểm tra ở trên;
+            // chỉ mục duy nhất chặn request đến sau. Với Google thì cả hai request cùng email nên cách hỏi lại theo email bên dưới vẫn đúng.
             // Không đọc mã lỗi riêng của SQL Server mà hỏi lại: email đã có người dùng thì đó là lý do, còn không thì lỗi khác phải đi tiếp.
             context.Entry(user).State = EntityState.Detached;
 
