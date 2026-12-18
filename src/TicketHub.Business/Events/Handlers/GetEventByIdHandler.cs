@@ -1,5 +1,4 @@
 using TicketHub.Business.Events.Models;
-using TicketHub.Data.Entities;
 using TicketHub.Data.Repositories;
 
 namespace TicketHub.Business.Events.Handlers;
@@ -7,9 +6,9 @@ namespace TicketHub.Business.Events.Handlers;
 /// <summary>Lấy một sự kiện theo id. Trả null khi không có.</summary>
 public class GetEventByIdHandler(IEventRepository repository)
 {
-    public EventDto? Handle(Guid id)
+    public async Task<EventDto?> HandleAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        Event? entity = repository.GetById(id);
+        EventDetails? entity = await repository.GetByIdAsync(id, cancellationToken);
 
         if (entity is null)
         {

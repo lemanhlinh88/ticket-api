@@ -1,6 +1,8 @@
 using Asp.Versioning;
+using Microsoft.EntityFrameworkCore;
 using TicketHub.Business;
-using TicketHub.Data.Repositories;
+using TicketHub.Data;
+using TicketHub.Data.Persistence;
 using TicketHub.Data.Seed;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -21,7 +23,13 @@ builder.Services
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
-// Handler nghiệp vụ (TicketHub.Business) và kho dữ liệu (TicketHub.Data).
+// B2: chuỗi kết nối SQL Server lấy từ cấu hình (appsettings.Development.json hoặc biến môi trường ConnectionStrings__TicketHub).
+// Không có thì dừng ngay lúc khởi động, thay vì chạy rồi lỗi ở request đầu tiên.
+string connectionString = builder.Configuration.GetConnectionString("TicketHub")
+    ?? throw new InvalidOperationException("Thiếu chuỗi kết nối ConnectionStrings:TicketHub. Đặt biến môi trường ConnectionStrings__TicketHub hoặc thêm vào appsettings.");
+
+// Kho dữ liệu SQL Server (TicketHub.Data) và handler nghiệp vụ (TicketHub.Business).
+builder.Services.AddTicketHubData(connectionString);
 builder.Services.AddTicketHubBusiness();
 
 var app = builder.Build();
@@ -31,8 +39,12 @@ if (app.Environment.IsDevelopment())
     app.UseSwagger();
     app.UseSwaggerUI();
 
-    // Dữ liệu mẫu chỉ dùng khi phát triển, không bao giờ chạy ở môi trường thật.
-    SampleEventSeeder.Seed(app.Services.GetRequiredService<IEventRepository>());
+    // Chỉ khi phát triển: tự tạo/cập nhật database theo migration rồi nạp dữ liệu mẫu nếu bảng còn trống.
+    // Môi trường thật không tự migrate: chạy dotnet ef database update hoặc script migration có kiểm soát.
+    using var scope = app.Services.CreateScope();
+    var context = scope.ServiceProvider.GetRequiredService<TicketHubDbContext>();
+    await context.Database.MigrateAsync();
+    await SampleDataSeeder.SeedAsync(context);
 }
 
 app.MapControllers();

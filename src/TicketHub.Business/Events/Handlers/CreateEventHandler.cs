@@ -1,5 +1,4 @@
 using TicketHub.Business.Events.Models;
-using TicketHub.Data.Entities;
 using TicketHub.Data.Repositories;
 
 namespace TicketHub.Business.Events.Handlers;
@@ -7,11 +6,11 @@ namespace TicketHub.Business.Events.Handlers;
 /// <summary>Tạo sự kiện mới. Id do server sinh, client không được tự chọn.</summary>
 public class CreateEventHandler(IEventRepository repository)
 {
-    public EventDto Handle(SaveEventRequest request)
+    public async Task<EventDto> HandleAsync(SaveEventRequest request, CancellationToken cancellationToken = default)
     {
-        Event entity = EventMapper.ToEntity(Guid.NewGuid(), request);
+        EventDetails entity = EventMapper.ToDetails(Guid.NewGuid(), request);
 
-        repository.Add(entity);
+        await repository.AddAsync(entity, cancellationToken);
 
         return EventMapper.ToDto(entity);
     }
