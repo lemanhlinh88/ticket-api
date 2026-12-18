@@ -1,6 +1,6 @@
 # ticket-api – Backend TicketHub (.NET 10)
 
-Dự án học theo kế hoạch "Kế hoạch học TicketHub". Hiện đang ở **bước B10**: API CRUD sự kiện lưu trong SQL Server qua EF Core, tách thành Command và Query bằng MediatR (Pipeline Behavior kiểm tra dữ liệu và ghi log), map dữ liệu bằng AutoMapper, quản lý danh sách hạng vé của từng sự kiện, có Swagger và versioning theo URL, bộ unit test phủ toàn bộ code có logic (đo bằng coverlet), cấu hình theo môi trường bằng Options pattern, một client webhook dùng IHttpClientFactory, và đăng ký, đăng nhập bằng BCrypt + JWT với ba vai trò (Khách, Ban tổ chức, Admin), đăng nhập bằng Google (OpenID Connect), client credentials cho dịch vụ gọi dịch vụ, và đăng nhập bằng tài khoản công ty qua LDAP (OpenLDAP trong Docker, hoặc miền Windows khi chạy trên Windows), và mô tả sự kiện dạng HTML được lọc trước khi lưu để chặn XSS.
+Dự án học theo kế hoạch "Kế hoạch học TicketHub". Hiện đang ở **bước B11**: API CRUD sự kiện lưu trong SQL Server qua EF Core, tách thành Command và Query bằng MediatR (Pipeline Behavior kiểm tra dữ liệu và ghi log), map dữ liệu bằng AutoMapper, quản lý danh sách hạng vé của từng sự kiện, có Swagger và versioning theo URL, bộ unit test phủ toàn bộ code có logic (đo bằng coverlet), cấu hình theo môi trường bằng Options pattern, một client webhook dùng IHttpClientFactory, và đăng ký, đăng nhập bằng BCrypt + JWT với ba vai trò (Khách, Ban tổ chức, Admin), đăng nhập bằng Google (OpenID Connect), client credentials cho dịch vụ gọi dịch vụ, và đăng nhập bằng tài khoản công ty qua LDAP (OpenLDAP trong Docker, hoặc miền Windows khi chạy trên Windows), mô tả sự kiện dạng HTML được lọc trước khi lưu để chặn XSS, và lấy secret (chuỗi kết nối, khóa ký JWT...) từ Vault thay vì file cấu hình.
 
 ## Chạy
 
@@ -12,7 +12,7 @@ dotnet restore
 dotnet run --project src/TicketHub.API
 ```
 
-Muốn thử cả đăng nhập LDAP (B9) thì bật thêm OpenLDAP: `docker compose up -d openldap` (xem mục B9).
+Muốn thử cả đăng nhập LDAP (B9) thì bật thêm OpenLDAP: `docker compose up -d openldap` (xem mục B9), và lấy secret từ Vault (B11) thì `docker compose up -d vault` (xem mục B11).
 
 Cách 2: không có Docker thì dùng SQL Server LocalDB (đi kèm Visual Studio), ghi đè chuỗi kết nối bằng biến môi trường (PowerShell):
 
@@ -330,9 +330,51 @@ Kế hoạch ghi `HtmlSanitizer 9.0.892`, nhưng bản đó có **lỗ hổng m�
 - **Không có `style` và `class`** nên căn lề, màu chữ và kích cỡ từ trình soạn thảo sẽ bị bỏ; nếu F17 cần thì phải thêm có chọn lọc (ví dụ chỉ vài lớp CSS cụ thể).
 - Danh sách sự kiện (`GET /events`) trả luôn `description` của từng sự kiện; nếu mô tả dài và danh sách lớn thì nên tách riêng sau này.
 - Dữ liệu mẫu của Development chỉ có mô tả cho sự kiện nạp lần đầu: database đã có sự kiện từ trước thì mô tả vẫn rỗng cho tới khi xóa dữ liệu rồi nạp lại.
+## Quản lý secret bằng Vault (B11)
+
+Chuỗi kết nối và khóa ký JWT là secret: nằm trong file cấu hình thì lộ theo kho mã, theo bản sao lưu, theo ảnh chụp màn hình. Vault là nơi chuyên giữ secret: có kiểm soát ai được đọc, có nhật ký truy cập, đổi secret mà không phải sửa hay build lại ứng dụng. API đọc secret từ Vault **một lần lúc khởi động** (thư viện VaultSharp 1.17.5.1) rồi đưa vào cấu hình như một nguồn bình thường.
+
+### Cách hoạt động
+- Mục `Vault` trong cấu hình, **tắt mặc định**. Bật (`Vault:Enabled=true`) thì ngay sau `CreateBuilder`, `Program.cs` gọi `AddVaultSecrets()`: đăng nhập Vault, đọc secret `secret/tickethub` (KV phiên bản 2), mỗi cặp khóa-giá trị trong đó thành một khóa cấu hình, ví dụ khóa `Jwt:SigningKey` thành `Jwt:SigningKey`.
+- Vault là nguồn **đứng cuối** chuỗi cấu hình, nên thắng file JSON, biến môi trường và cả tham số dòng lệnh, nhưng **chỉ cho các khóa nó có**. Khóa nào Vault không nhắc tới giữ nguyên giá trị từ nguồn khác.
+- Các tầng khác (Data, Business, xác thực) không biết gì về Vault: chúng vẫn đọc `ConnectionStrings:TicketHub`, `Jwt:SigningKey`... qua `IConfiguration` và Options như trước.
+
+### Khóa được phép
+Chỉ bốn khóa: `ConnectionStrings:TicketHub`, `Jwt:SigningKey`, `Ldap:BindPassword`, `ServiceAuth:ClientSecret` (danh sách ở `VaultSecretKeys`). Secret trong Vault có khóa khác (gõ sai như `Jwt:SigninKey`, hay ai đó cố ghi đè một cấu hình không phải secret như `Swagger:Enabled`) thì **API không khởi động** và nêu đúng khóa sai, thay vì lặng lẽ bỏ qua. Viết `Jwt__SigningKey` (kiểu biến môi trường) cũng được và được chuẩn hóa thành `Jwt:SigningKey`; viết cùng một khóa theo cả hai kiểu thì dừng vì không biết nên lấy cái nào. Giá trị rỗng cũng bị từ chối.
+
+### Cấu hình (mục `Vault`)
+| Khóa | Ý nghĩa |
+| --- | --- |
+| `Enabled` | Bật Vault. Mặc định `false`. |
+| `Address` | Địa chỉ Vault. Phải là `https`, trừ khi Vault chạy ngay trên máy này (`localhost`, `127.0.0.1`, `::1`) vì token và secret đi trên đường truyền. |
+| `AuthMethod` | `Token` (mặc định) hoặc `AppRole`. |
+| `Token` | Dùng với `Token`. Không đặt trong `appsettings.json`; ngoài Development phải đưa qua biến môi trường `Vault__Token`. |
+| `RoleId`, `SecretId` | Dùng với `AppRole`: dịch vụ có RoleId (gần như công khai) và SecretId (bí mật, biến môi trường `Vault__SecretId`), đổi hai thứ lấy token ngắn hạn. Nên dùng cách này ngoài môi trường học. |
+| `MountPoint`, `Path` | Nơi gắn kho KV (mặc định `secret`) và đường dẫn secret (mặc định `tickethub`). |
+| `TimeoutSeconds` | Tổng thời gian chờ Vault (1 đến 60 giây, mặc định 5). |
+
+Bật Vault mà **không đọc được** (sai token, không có secret, Vault tắt hay treo quá thời gian) thì API **dừng ngay lúc khởi động**, không bao giờ lặng lẽ quay về secret trong file. Thông báo lỗi chỉ nêu mã HTTP và đường dẫn, không có token hay giá trị secret.
+
+### Chạy thử với Vault trong Docker
+```powershell
+docker compose up -d vault
+./scripts/vault-seed.ps1
+$env:Vault__Enabled = 'true'
+dotnet run --project src/TicketHub.API
+```
+- `docker-compose.yml` chạy Vault ở **chế độ dev**: lưu trong bộ nhớ (dừng container là mất hết, nạp lại bằng `vault-seed.ps1`), tự mở khóa, kho KV v2 gắn sẵn ở `secret`. Token gốc dev nằm trong `docker-compose.yml` và `appsettings.Development.json`; chỉ dùng cho máy học.
+- `scripts/vault-seed.ps1` đọc bốn giá trị đang có trong `appsettings.Development.json` rồi ghi lên Vault (không in giá trị ra màn hình). Muốn thấy rõ API lấy từ Vault: đổi một khóa trên Vault cho khác file, ví dụ `docker exec -e VAULT_ADDR=http://127.0.0.1:8200 -e VAULT_TOKEN=<token dev> <container> vault kv patch -mount=secret tickethub "Jwt:SigningKey=<khóa mới>"`, khởi động lại API, đăng nhập: token mới ký bằng khóa trên Vault. Giao diện Vault ở http://localhost:8200 (đăng nhập bằng token dev).
+- Development vẫn chạy được **không cần Vault** (mặc định tắt, dùng các giá trị mẫu trong `appsettings.Development.json`), nên máy nào không bật Docker vẫn chạy API bình thường.
+
+### Giới hạn đã biết (chưa làm trong B11)
+- **Chỉ đọc một lần lúc khởi động.** Đổi secret trên Vault thì phải khởi động lại API mới có hiệu lực; chưa tự nạp lại, chưa xoay khóa JWT không gián đoạn (cần chấp nhận cùng lúc khóa cũ và khóa mới).
+- **Vault dev không dùng thật được:** không lưu bền, không mã hóa lưu trữ, token gốc cố định. Môi trường thật cần Vault chạy chế độ server có lưu trữ, mở khóa (unseal), AppRole và chính sách chỉ cho đọc đúng secret này.
+- **Chưa dùng secret động của Vault** (ví dụ cấp tài khoản SQL Server tạm thời cho mỗi lần chạy) và chưa có cơ chế gia hạn token.
+- **Cấu hình trong file vẫn còn mật khẩu mẫu ở Development** (`sa`, khóa JWT dev...): đó là giá trị cho máy học, và các file Staging/Production không có secret nào (có test canh chuyện này).
+- Test chạy VaultSharp thật với một Vault **giả** nói đúng giao thức (đọc KV v2, đăng nhập AppRole); chưa có test tự động với Vault thật. Việc đó mình thử tay với Vault trong Docker.
 ## Bước tiếp theo
 
-B11: chuyển chuỗi kết nối và khóa JWT vào Vault (VaultSharp).
+B12: ký và kiểm tra chữ ký XML (System.Security.Permissions, Cryptography.Xml).
 
 ## Kế hoạch học
 

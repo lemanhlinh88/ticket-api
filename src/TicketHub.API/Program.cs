@@ -1,6 +1,7 @@
 using Asp.Versioning;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using TicketHub.API.Configuration;
 using TicketHub.API.Infrastructure;
 using TicketHub.Business;
 using TicketHub.Business.Auth;
@@ -9,6 +10,10 @@ using TicketHub.Data.Persistence;
 using TicketHub.Data.Seed;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// B11: Vault bật (mục Vault) thì lấy secret (chuỗi kết nối, khóa ký JWT...) từ đó, đứng cuối chuỗi nguồn cấu hình nên thắng file và biến môi trường.
+// Phải gọi ngay đây, trước khi các tầng đọc cấu hình; Vault bật mà không đọc được thì API không khởi động.
+builder.Configuration.AddVaultSecrets();
 
 builder.Services.AddControllers();
 

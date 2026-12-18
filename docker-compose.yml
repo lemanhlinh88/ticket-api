@@ -27,6 +27,18 @@ services:
     ports:
       - "1389:389"
 
+  # B11: Vault chế độ dev (chỉ dùng cho máy học): lưu trong bộ nhớ nên mất hết khi dừng container, tự mở khóa, kho KV phiên bản 2 gắn sẵn ở "secret".
+  # Token gốc đặt cố định để API đăng nhập được. Nạp secret mẫu bằng ./scripts/vault-seed.ps1, rồi chạy API với Vault__Enabled=true.
+  vault:
+    image: hashicorp/vault:1.19
+    cap_add:
+      - IPC_LOCK
+    environment:
+      VAULT_DEV_ROOT_TOKEN_ID: "dev-only-vault-root-token"   # chỉ dùng cho máy học
+      VAULT_DEV_LISTEN_ADDRESS: "0.0.0.0:8200"
+    ports:
+      - "8200:8200"
+
   # B22: Redis
   # redis:
   #   image: redis:7

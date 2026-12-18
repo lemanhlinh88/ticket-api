@@ -286,6 +286,9 @@ public sealed class AppConfigurationTests : IDisposable
         Assert.Null(configuration["ServiceAuth:ClientSecret"]);
         Assert.Empty(configuration.GetSection("ServiceClients:Clients").GetChildren());
 
+        // B11: Vault tắt mặc định và token, SecretId không bao giờ nằm trong file dùng chung (chỉ Development mới có token của Vault dev).
+        Assert.Equal(("False", string.Empty, string.Empty), (configuration["Vault:Enabled"], configuration["Vault:Token"], configuration["Vault:SecretId"]));
+
         // B9: tài khoản tra cứu thư mục chỉ có ở Development; nơi khác lấy mật khẩu từ biến môi trường (Ldap__BindPassword) hoặc Vault.
         Assert.Equal(string.Empty, configuration["Ldap:BindPassword"]);
     }
