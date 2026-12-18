@@ -11,6 +11,9 @@ namespace TicketHub.Business.Events;
 /// </summary>
 internal static class EventRules
 {
+    /// <summary>Độ dài tối đa của mô tả CHƯA lọc. Cột trong database là nvarchar(max) nên giới hạn này chỉ để chặn request quá lớn trước khi tốn công lọc.</summary>
+    public const int DescriptionMaxLength = 20_000;
+
     public static IEnumerable<ValidationResult> Validate(SaveEventModel model)
     {
         if (string.IsNullOrWhiteSpace(model.Name))
@@ -20,6 +23,11 @@ internal static class EventRules
         else if (model.Name.Trim().Length > EventConfiguration.NameMaxLength)
         {
             yield return new ValidationResult($"Tên sự kiện tối đa {EventConfiguration.NameMaxLength} ký tự.", ["Name"]);
+        }
+
+        if (model.Description is { Length: > DescriptionMaxLength })
+        {
+            yield return new ValidationResult($"Mô tả tối đa {DescriptionMaxLength} ký tự.", ["Description"]);
         }
 
         if (model.StartsAt == default)

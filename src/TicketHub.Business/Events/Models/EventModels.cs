@@ -20,6 +20,12 @@ public abstract class SaveEventModel
     public string Venue { get; set; } = string.Empty;
 
     /// <summary>
+    /// Mô tả dạng HTML. Server lọc HTML này trước khi lưu (<see cref="IDescriptionSanitizer"/>), nên cái được lưu và trả về có thể khác cái đã gửi.
+    /// Null: không đụng tới (tạo thì để trống, sửa thì giữ mô tả hiện có). Chuỗi rỗng: xóa mô tả.
+    /// </summary>
+    public string? Description { get; set; }
+
+    /// <summary>
     /// Giá của hạng vé mặc định "Phổ thông". Chỉ dùng khi <see cref="TicketTypes"/> không được gửi (null),
     /// để client cũ chỉ biết một giá vẫn chạy như trước.
     /// </summary>
@@ -52,6 +58,9 @@ public class EventDto
 {
     public Guid Id { get; set; }
     public string Name { get; set; } = string.Empty;
+
+    /// <summary>HTML đã lọc (xem <see cref="IDescriptionSanitizer"/>).</summary>
+    public string Description { get; set; } = string.Empty;
     public DateTime StartsAt { get; set; }
     public string Venue { get; set; } = string.Empty;
     public decimal Price { get; set; }

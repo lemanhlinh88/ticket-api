@@ -9,6 +9,7 @@
     <PackageReference Include="AutoMapper.Collection" Version="13.0.0" />
     <PackageReference Include="BCrypt.Net-Next" Version="4.0.3" />
     <PackageReference Include="Duende.IdentityModel" Version="8.1.0" />
+    <PackageReference Include="HtmlSanitizer" Version="9.2.1039" />
     <PackageReference Include="JetBrains.Annotations" Version="2026.2.0" PrivateAssets="all" />
     <PackageReference Include="MediatR" Version="14.3.0" />
     <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />

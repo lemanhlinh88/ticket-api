@@ -23,6 +23,21 @@ Content-Type: application/json
 }
 
 ###
+# Tạo sự kiện kèm mô tả HTML (B10). Server lọc HTML trước khi lưu: <script>, onerror, javascript:... bị bỏ, phần định dạng an toàn được giữ.
+# Gửi description = null (hoặc bỏ trường này) khi sửa thì giữ mô tả hiện có; gửi "" thì xóa mô tả. Tối đa 20000 ký tự, vượt thì 400.
+POST {{host}}/api/v1/events
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Hội thảo bảo mật web",
+  "startsAt": "2027-03-10T09:00:00",
+  "venue": "Trung tâm Hội nghị Quốc gia",
+  "price": 300000,
+  "description": "<h2>Chương trình</h2><p>Xin <strong>chào</strong></p><script>alert(1)</script><img src=\"https://example.com/a.png\" onerror=\"alert(2)\"><a href=\"javascript:alert(3)\">bẫy</a>"
+}
+
+###
 # Dữ liệu sai: trả 400 kèm lỗi theo từng trường (B3)
 POST {{host}}/api/v1/events
 Authorization: Bearer {{token}}

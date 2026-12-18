@@ -50,6 +50,8 @@ public class EventProfile : Profile
         where TModel : SaveEventModel =>
         map
             .ForPath(details => details.Event.Name, options => options.MapFrom(model => model.Name.Trim()))
+            // Mô tả không map thẳng: SanitizeDescriptionAction lọc HTML rồi mới gán, để bản chưa lọc không bao giờ nằm trong EventDetails.
+            .ForPath(details => details.Event.Description, options => options.Ignore())
             .ForPath(details => details.Event.StartsAt, options => options.MapFrom(model => model.StartsAt))
             .ForPath(details => details.Venue.Name, options => options.MapFrom(model => model.Venue.Trim()))
             .ForMember(details => details.TicketTypes, options =>
@@ -59,6 +61,7 @@ public class EventProfile : Profile
                 options.UseDestinationValue();
                 options.MapFrom(model => model.TicketTypes);
             })
+            .AfterMap<SanitizeDescriptionAction>()
             .AfterMap((model, details) =>
             {
                 if (model.TicketTypes is null)
@@ -94,6 +97,7 @@ public class EventProfile : Profile
         CreateMap<EventDetails, EventDto>()
             .ForMember(dto => dto.Id, options => options.MapFrom(details => details.Event.Id))
             .ForMember(dto => dto.Name, options => options.MapFrom(details => details.Event.Name))
+            .ForMember(dto => dto.Description, options => options.MapFrom(details => details.Event.Description))
             .ForMember(dto => dto.StartsAt, options => options.MapFrom(details => details.Event.StartsAt))
             .ForMember(dto => dto.Venue, options => options.MapFrom(details => details.Venue.Name))
             // Giá hiển thị là giá thấp nhất ("từ 350.000 ₫"), 0 nếu sự kiện chưa có hạng vé nào.

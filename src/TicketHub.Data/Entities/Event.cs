@@ -10,6 +10,13 @@ public class Event
 {
     public Guid Id { get; set; }
     public string Name { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Mô tả sự kiện dạng HTML. Chỉ chứa HTML đã được lọc (B10): tầng Business lọc trước khi lưu, nên đây là dữ liệu an toàn để client hiển thị.
+    /// Ghi thẳng vào database mà bỏ qua API thì không có lớp lọc nào chặn lại.
+    /// </summary>
+    public string Description { get; set; } = string.Empty;
+
     public DateTime StartsAt { get; set; }
     public Guid VenueId { get; set; }
 }

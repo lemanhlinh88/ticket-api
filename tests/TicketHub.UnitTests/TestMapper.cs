@@ -18,5 +18,13 @@ internal static class TestMapper
         },
         NullLoggerFactory.Instance);
 
-    public static IMapper Create() => CreateConfiguration().CreateMapper();
+    /// <summary>Bộ lọc HTML thật (không giả): nó thuần túy và nhanh, nên test thấy đúng thứ sẽ lưu vào database.</summary>
+    public static IMapper Create(IDescriptionSanitizer? sanitizer = null)
+    {
+        sanitizer ??= new EventDescriptionSanitizer();
+
+        // Chỉ thay cho container DI ở đúng một việc: dựng các lớp phụ của AutoMapper có phụ thuộc.
+        return CreateConfiguration().CreateMapper(type =>
+            type == typeof(SanitizeDescriptionAction) ? new SanitizeDescriptionAction(sanitizer) : Activator.CreateInstance(type)!);
+    }
 }

@@ -7,6 +7,7 @@ using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using TicketHub.Business.Auth;
 using TicketHub.Business.Common.Behaviors;
+using TicketHub.Business.Events;
 using TicketHub.Business.Notifications;
 
 namespace TicketHub.Business;
@@ -30,6 +31,13 @@ public static class BusinessServiceCollectionExtensions
             mediator.AddOpenBehavior(typeof(LoggingBehavior<,>));
             mediator.AddOpenBehavior(typeof(ValidationBehavior<,>));
         });
+
+        // Không giữ trạng thái (mỗi lần lọc dựng bộ lọc mới) nên dùng chung một thể hiện.
+        services.AddSingleton<IDescriptionSanitizer, EventDescriptionSanitizer>();
+
+        // AutoMapper lấy các lớp phụ của nó (ở đây là bước lọc mô tả) từ container DI, và overload AddAutoMapper có hàm cấu hình không tự đăng ký chúng.
+        // Quên dòng này thì tạo hoặc sửa sự kiện văn bản lỗi 500 lúc map ("Cannot create an instance"), không lỗi lúc khởi động.
+        services.AddTransient<SanitizeDescriptionAction>();
 
         services.AddAutoMapper(mapper =>
         {

@@ -30,6 +30,22 @@ public sealed class SampleDataSeederTests : IDisposable
     }
 
     [Fact]
+    public async Task Every_sample_event_has_a_description_that_the_sanitizer_leaves_untouched()
+    {
+        await SeedAsync();
+
+        await using var context = new TicketHubDbContext(_options);
+        var sanitizer = new TicketHub.Business.Events.EventDescriptionSanitizer();
+        var descriptions = await context.Events.Select(e => e.Description).ToListAsync();
+
+        Assert.All(descriptions, description =>
+        {
+            Assert.NotEmpty(description);
+            Assert.Equal(description, sanitizer.Sanitize(description));
+        });
+    }
+
+    [Fact]
     public async Task Seeds_sample_events_venues_and_ticket_types_into_an_empty_database()
     {
         await SeedAsync();
