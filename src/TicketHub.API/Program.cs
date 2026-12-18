@@ -1,5 +1,6 @@
 using Asp.Versioning;
 using Microsoft.EntityFrameworkCore;
+using TicketHub.API.Infrastructure;
 using TicketHub.Business;
 using TicketHub.Data;
 using TicketHub.Data.Persistence;
@@ -19,6 +20,10 @@ builder.Services
         options.ApiVersionReader = new UrlSegmentApiVersionReader();
     })
     .AddMvc();
+
+// B3: lỗi kiểm tra dữ liệu từ Pipeline Behavior thành HTTP 400 (ProblemDetails), lỗi khác thành 500 (ProblemDetails).
+builder.Services.AddExceptionHandler<ValidationExceptionHandler>();
+builder.Services.AddProblemDetails();
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
@@ -46,6 +51,8 @@ if (app.Environment.IsDevelopment())
     await context.Database.MigrateAsync();
     await SampleDataSeeder.SeedAsync(context);
 }
+
+app.UseExceptionHandler();
 
 app.MapControllers();
 
