@@ -17,13 +17,12 @@ namespace TicketHub.UnitTests;
 /// </summary>
 public class DataLayerSetupTests
 {
-    // Chuỗi kết nối giả: EF chỉ đọc nó chứ không mở kết nối khi dựng model hay đọc cấu hình.
-    private const string FakeSqlServerConnectionString = "Server=localhost,1433;Database=TicketHubTest;User Id=test;Password=test;TrustServerCertificate=True";
+    private const string FakeSqlServerConnectionString = TestConfiguration.FakeSqlServerConnectionString;
 
     private static ServiceProvider BuildProvider()
     {
         var services = new ServiceCollection();
-        services.AddTicketHubData(FakeSqlServerConnectionString);
+        services.AddTicketHubData(TestConfiguration.WithConnection());
         return services.BuildServiceProvider();
     }
 

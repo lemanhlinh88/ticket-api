@@ -1,7 +1,9 @@
 using AutoMapper;
 using Moq;
 using TicketHub.Business.Events.Commands;
+using TicketHub.Business.Events.Models;
 using TicketHub.Business.Events.Queries;
+using TicketHub.Business.Notifications;
 using TicketHub.Data.Entities;
 using TicketHub.Data.Repositories;
 using static TicketHub.UnitTests.EventTestData;
@@ -18,6 +20,7 @@ public class EventCommandAndQueryHandlersTests
     private static readonly IMapper Mapper = TestMapper.Create();
 
     private readonly Mock<IEventRepository> _repository = new();
+    private readonly Mock<IEventNotifier> _notifier = new();
 
     private static EventDetails NewStoredEvent(params (string Name, decimal Price)[] ticketTypes)
     {
@@ -119,7 +122,7 @@ public class EventCommandAndQueryHandlersTests
 
     // ---- CreateEventCommand.Handler ----
 
-    private async Task<(EventDetails Saved, TicketHub.Business.Events.Models.EventDto Result)> CreateAsync(CreateEventCommand command)
+    private async Task<(EventDetails Saved, EventDto Result)> CreateAsync(CreateEventCommand command)
     {
         EventDetails? saved = null;
         _repository
@@ -127,7 +130,7 @@ public class EventCommandAndQueryHandlersTests
             .Callback<EventDetails, CancellationToken>((e, _) => saved = e)
             .Returns(Task.CompletedTask);
 
-        var dto = await new CreateEventCommand.Handler(_repository.Object, Mapper).Handle(command, CancellationToken.None);
+        var dto = await new CreateEventCommand.Handler(_repository.Object, Mapper, _notifier.Object).Handle(command, CancellationToken.None);
 
         return (saved!, dto);
     }
@@ -175,6 +178,40 @@ public class EventCommandAndQueryHandlersTests
         Assert.Equal(2, dto.TicketTypes.Count);
     }
 
+    [Fact]
+    public async Task CreateEvent_tells_the_notifier_about_the_created_event_after_saving_it()
+    {
+        var order = new List<string>();
+        _repository
+            .Setup(r => r.AddAsync(It.IsAny<EventDetails>(), It.IsAny<CancellationToken>()))
+            .Callback(() => order.Add("saved"))
+            .Returns(Task.CompletedTask);
+        _notifier
+            .Setup(n => n.EventCreatedAsync(It.IsAny<EventDto>(), It.IsAny<CancellationToken>()))
+            .Callback(() => order.Add("notified"))
+            .Returns(Task.CompletedTask);
+
+        var dto = await new CreateEventCommand.Handler(_repository.Object, Mapper, _notifier.Object)
+            .Handle(Create("Đêm nhạc", new DateTime(2027, 1, 15), "Nhà hát Lớn", 800_000), CancellationToken.None);
+
+        Assert.Equal(["saved", "notified"], order);
+        _notifier.Verify(n => n.EventCreatedAsync(dto, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task CreateEvent_does_not_notify_when_saving_fails()
+    {
+        _repository
+            .Setup(r => r.AddAsync(It.IsAny<EventDetails>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("SQL Server không phản hồi"));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            new CreateEventCommand.Handler(_repository.Object, Mapper, _notifier.Object)
+                .Handle(Create("Đêm nhạc", new DateTime(2027, 1, 15), "Nhà hát Lớn", 800_000), CancellationToken.None));
+
+        _notifier.Verify(n => n.EventCreatedAsync(It.IsAny<EventDto>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     // ---- UpdateEventCommand.Handler ----
 
     private async Task<bool> UpdateAsync(Guid id, UpdateEventCommand command, EventDetails? stored)
@@ -182,7 +219,7 @@ public class EventCommandAndQueryHandlersTests
         _repository.Setup(r => r.GetByIdAsync(id, It.IsAny<CancellationToken>())).ReturnsAsync(stored);
         _repository.Setup(r => r.UpdateAsync(It.IsAny<EventDetails>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
 
-        return await new UpdateEventCommand.Handler(_repository.Object, Mapper).Handle(command, CancellationToken.None);
+        return await new UpdateEventCommand.Handler(_repository.Object, Mapper, _notifier.Object).Handle(command, CancellationToken.None);
     }
 
     [Fact]
@@ -248,12 +285,92 @@ public class EventCommandAndQueryHandlersTests
         Assert.Empty(StoredEvent.TicketTypes);
     }
 
+    [Fact]
+    public async Task UpdateEvent_tells_the_notifier_the_data_after_the_change_including_ticket_types()
+    {
+        EventDto? notified = null;
+        _notifier
+            .Setup(n => n.EventUpdatedAsync(It.IsAny<EventDto>(), It.IsAny<CancellationToken>()))
+            .Callback<EventDto, CancellationToken>((dto, _) => notified = dto)
+            .Returns(Task.CompletedTask);
+        var command = Update(
+            StoredEvent.Event.Id, "Hội thảo .NET", new DateTime(2027, 2, 20), "Hà Nội", 0,
+            [Ticket("Phổ thông", 400_000, 300), Ticket("Sinh viên", 150_000, 80)]);
+
+        await UpdateAsync(StoredEvent.Event.Id, command, StoredEvent);
+
+        Assert.NotNull(notified);
+        Assert.Equal((StoredEvent.Event.Id, "Hội thảo .NET", "Hà Nội"), (notified.Id, notified.Name, notified.Venue));
+        Assert.Equal(["Phổ thông", "Sinh viên"], notified.TicketTypes.Select(t => t.Name));
+    }
+
+    [Fact]
+    public async Task UpdateEvent_notifies_only_after_the_change_is_saved()
+    {
+        var order = new List<string>();
+        _repository.Setup(r => r.GetByIdAsync(StoredEvent.Event.Id, It.IsAny<CancellationToken>())).ReturnsAsync(StoredEvent);
+        _repository
+            .Setup(r => r.UpdateAsync(It.IsAny<EventDetails>(), It.IsAny<CancellationToken>()))
+            .Callback(() => order.Add("saved"))
+            .ReturnsAsync(true);
+        _notifier
+            .Setup(n => n.EventUpdatedAsync(It.IsAny<EventDto>(), It.IsAny<CancellationToken>()))
+            .Callback(() => order.Add("notified"))
+            .Returns(Task.CompletedTask);
+
+        await new UpdateEventCommand.Handler(_repository.Object, Mapper, _notifier.Object)
+            .Handle(Update(StoredEvent.Event.Id, "Đêm nhạc", new DateTime(2027, 1, 15), "Nhà hát Lớn", 800_000), CancellationToken.None);
+
+        Assert.Equal(["saved", "notified"], order);
+    }
+
+    [Fact]
+    public async Task UpdateEvent_does_not_notify_when_the_event_does_not_exist()
+    {
+        var id = Guid.NewGuid();
+
+        await UpdateAsync(id, Update(id, "Đêm nhạc", new DateTime(2027, 1, 15), "Nhà hát Lớn", 800_000), stored: null);
+
+        _notifier.Verify(n => n.EventUpdatedAsync(It.IsAny<EventDto>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UpdateEvent_does_not_notify_when_the_event_vanished_before_the_save()
+    {
+        // Đã nạp được sự kiện nhưng lúc lưu thì nó vừa bị người khác xóa: repository trả false.
+        _repository.Setup(r => r.GetByIdAsync(StoredEvent.Event.Id, It.IsAny<CancellationToken>())).ReturnsAsync(StoredEvent);
+        _repository.Setup(r => r.UpdateAsync(It.IsAny<EventDetails>(), It.IsAny<CancellationToken>())).ReturnsAsync(false);
+
+        var updated = await new UpdateEventCommand.Handler(_repository.Object, Mapper, _notifier.Object)
+            .Handle(Update(StoredEvent.Event.Id, "Đêm nhạc", new DateTime(2027, 1, 15), "Nhà hát Lớn", 800_000), CancellationToken.None);
+
+        Assert.False(updated);
+        _notifier.Verify(n => n.EventUpdatedAsync(It.IsAny<EventDto>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UpdateEvent_does_not_notify_when_saving_fails()
+    {
+        _repository.Setup(r => r.GetByIdAsync(StoredEvent.Event.Id, It.IsAny<CancellationToken>())).ReturnsAsync(StoredEvent);
+        _repository
+            .Setup(r => r.UpdateAsync(It.IsAny<EventDetails>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("SQL Server không phản hồi"));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            new UpdateEventCommand.Handler(_repository.Object, Mapper, _notifier.Object)
+                .Handle(Update(StoredEvent.Event.Id, "Đêm nhạc", new DateTime(2027, 1, 15), "Nhà hát Lớn", 800_000), CancellationToken.None));
+
+        _notifier.Verify(n => n.EventUpdatedAsync(It.IsAny<EventDto>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     // ---- DeleteEventCommand.Handler ----
+
+    private DeleteEventCommand.Handler NewDeleteHandler() => new(_repository.Object, _notifier.Object);
 
     [Fact]
     public async Task DeleteEvent_returns_false_when_event_does_not_exist()
     {
-        var deleted = await new DeleteEventCommand.Handler(_repository.Object).Handle(new DeleteEventCommand(Guid.NewGuid()), CancellationToken.None);
+        var deleted = await NewDeleteHandler().Handle(new DeleteEventCommand(Guid.NewGuid()), CancellationToken.None);
 
         Assert.False(deleted);
     }
@@ -264,8 +381,49 @@ public class EventCommandAndQueryHandlersTests
         var id = Guid.NewGuid();
         _repository.Setup(r => r.DeleteAsync(id, It.IsAny<CancellationToken>())).ReturnsAsync(true);
 
-        var deleted = await new DeleteEventCommand.Handler(_repository.Object).Handle(new DeleteEventCommand(id), CancellationToken.None);
+        var deleted = await NewDeleteHandler().Handle(new DeleteEventCommand(id), CancellationToken.None);
 
         Assert.True(deleted);
+    }
+
+    [Fact]
+    public async Task DeleteEvent_tells_the_notifier_which_event_was_deleted_after_deleting_it()
+    {
+        var id = Guid.NewGuid();
+        var order = new List<string>();
+        _repository
+            .Setup(r => r.DeleteAsync(id, It.IsAny<CancellationToken>()))
+            .Callback(() => order.Add("deleted"))
+            .ReturnsAsync(true);
+        _notifier
+            .Setup(n => n.EventDeletedAsync(id, It.IsAny<CancellationToken>()))
+            .Callback(() => order.Add("notified"))
+            .Returns(Task.CompletedTask);
+
+        await NewDeleteHandler().Handle(new DeleteEventCommand(id), CancellationToken.None);
+
+        Assert.Equal(["deleted", "notified"], order);
+        _notifier.Verify(n => n.EventDeletedAsync(id, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task DeleteEvent_does_not_notify_when_nothing_was_deleted()
+    {
+        await NewDeleteHandler().Handle(new DeleteEventCommand(Guid.NewGuid()), CancellationToken.None);
+
+        _notifier.Verify(n => n.EventDeletedAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task DeleteEvent_does_not_notify_when_deleting_fails()
+    {
+        var id = Guid.NewGuid();
+        _repository
+            .Setup(r => r.DeleteAsync(id, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("SQL Server không phản hồi"));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => NewDeleteHandler().Handle(new DeleteEventCommand(id), CancellationToken.None));
+
+        _notifier.Verify(n => n.EventDeletedAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 }

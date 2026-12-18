@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using AutoMapper;
 using MediatR;
 using TicketHub.Business.Events.Models;
+using TicketHub.Business.Notifications;
 using TicketHub.Data.Repositories;
 
 namespace TicketHub.Business.Events.Commands;
@@ -15,7 +16,7 @@ public class UpdateEventCommand(Guid id, UpdateEventModel model) : IRequest<bool
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext) => EventRules.Validate(Model);
 
     /// <summary>Xử lý <see cref="UpdateEventCommand"/>.</summary>
-    public class Handler(IEventRepository repository, IMapper mapper) : IRequestHandler<UpdateEventCommand, bool>
+    public class Handler(IEventRepository repository, IMapper mapper, IEventNotifier notifier) : IRequestHandler<UpdateEventCommand, bool>
     {
         public async Task<bool> Handle(UpdateEventCommand request, CancellationToken cancellationToken)
         {
@@ -30,7 +31,15 @@ public class UpdateEventCommand(Guid id, UpdateEventModel model) : IRequest<bool
 
             mapper.Map(request.Model, details);
 
-            return await repository.UpdateAsync(details, cancellationToken);
+            bool updated = await repository.UpdateAsync(details, cancellationToken);
+
+            if (updated)
+            {
+                // details đã mang dữ liệu mới sau khi map, kể cả danh sách hạng vé. Sửa không thành công (sự kiện vừa bị xóa) thì không báo.
+                await notifier.EventUpdatedAsync(mapper.Map<EventDto>(details), cancellationToken);
+            }
+
+            return updated;
         }
     }
 }
