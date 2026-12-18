@@ -3,12 +3,21 @@ using TicketHub.Business.Events.Models;
 
 namespace TicketHub.UnitTests;
 
-/// <summary>Dựng nhanh Command từ giá trị rời, để test không phải lặp lại việc tạo Model mỗi lần.</summary>
+/// <summary>Dựng nhanh Model và Command từ giá trị rời, để test không phải lặp lại việc tạo Model mỗi lần.</summary>
 internal static class EventTestData
 {
-    public static CreateEventCommand Create(string? name, DateTime startsAt, string? venue, decimal price) =>
-        new(new CreateEventModel { Name = name!, StartsAt = startsAt, Venue = venue!, Price = price });
+    public static CreateEventModel CreateModel(string? name, DateTime startsAt, string? venue, decimal price, List<TicketTypeModel>? ticketTypes = null) =>
+        new() { Name = name!, StartsAt = startsAt, Venue = venue!, Price = price, TicketTypes = ticketTypes };
 
-    public static UpdateEventCommand Update(Guid id, string? name, DateTime startsAt, string? venue, decimal price) =>
-        new(id, new UpdateEventModel { Name = name!, StartsAt = startsAt, Venue = venue!, Price = price });
+    public static UpdateEventModel UpdateModel(string? name, DateTime startsAt, string? venue, decimal price, List<TicketTypeModel>? ticketTypes = null) =>
+        new() { Name = name!, StartsAt = startsAt, Venue = venue!, Price = price, TicketTypes = ticketTypes };
+
+    public static CreateEventCommand Create(string? name, DateTime startsAt, string? venue, decimal price, List<TicketTypeModel>? ticketTypes = null) =>
+        new(CreateModel(name, startsAt, venue, price, ticketTypes));
+
+    public static UpdateEventCommand Update(Guid id, string? name, DateTime startsAt, string? venue, decimal price, List<TicketTypeModel>? ticketTypes = null) =>
+        new(id, UpdateModel(name, startsAt, venue, price, ticketTypes));
+
+    public static TicketTypeModel Ticket(string? name, decimal price, int quantity = 10) =>
+        new() { Name = name!, Price = price, Quantity = quantity };
 }

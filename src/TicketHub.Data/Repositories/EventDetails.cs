@@ -11,5 +11,5 @@ public class EventDetails
 {
     public Event Event { get; set; } = new();
     public Venue Venue { get; set; } = new();
-    public IReadOnlyList<TicketType> TicketTypes { get; set; } = [];
+    public List<TicketType> TicketTypes { get; set; } = [];
 }

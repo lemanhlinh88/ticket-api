@@ -197,7 +197,7 @@ public sealed class EfEventRepositoryTests : IDisposable
     }
 
     [Fact]
-    public async Task Update_keeps_ticket_types_that_the_request_does_not_mention()
+    public async Task Update_removes_ticket_types_that_are_missing_from_the_new_list()
     {
         var concert = Concert();
         concert.TicketTypes = [..concert.TicketTypes, Vip()];
@@ -208,11 +208,42 @@ public sealed class EfEventRepositoryTests : IDisposable
         await QueryAsync(r => r.UpdateAsync(changed));
 
         var found = await QueryAsync(r => r.GetByIdAsync(concert.Event.Id));
-        Assert.Equal(
-            [("Phổ thông", 120_000m), ("VIP", 900_000m)],
-            found!.TicketTypes.OrderBy(t => t.Name, StringComparer.Ordinal).Select(t => (t.Name, t.Price)));
+        Assert.Equal([("Phổ thông", 120_000m)], found!.TicketTypes.Select(t => (t.Name, t.Price)));
+        await using var context = NewContext();
+        Assert.Equal(1, await context.TicketTypes.CountAsync());
     }
 
+    [Fact]
+    public async Task Update_keeps_the_id_of_a_ticket_type_that_is_matched_by_id()
+    {
+        var concert = Concert();
+        await SeedAsync(concert);
+        var stored = (await QueryAsync(r => r.GetByIdAsync(concert.Event.Id)))!;
+        stored.TicketTypes[0].Price = 777_000;
+        var originalId = stored.TicketTypes[0].Id;
+
+        await QueryAsync(r => r.UpdateAsync(stored));
+
+        var found = await QueryAsync(r => r.GetByIdAsync(concert.Event.Id));
+        var ticketType = Assert.Single(found!.TicketTypes);
+        Assert.Equal((originalId, 777_000m), (ticketType.Id, ticketType.Price));
+    }
+
+    [Fact]
+    public async Task Update_with_an_empty_ticket_type_list_deletes_all_ticket_types_of_that_event_only()
+    {
+        var concert = Concert();
+        await SeedAsync(concert, Conference());
+        var changed = NewEvent(concert.Event.Name, concert.Event.StartsAt, "Nhà hát Lớn Hà Nội");
+        changed.Event.Id = concert.Event.Id;
+        changed.TicketTypes = [];
+
+        await QueryAsync(r => r.UpdateAsync(changed));
+
+        await using var context = NewContext();
+        var remaining = await context.TicketTypes.ToListAsync();
+        Assert.NotEqual(concert.Event.Id, Assert.Single(remaining).EventId);
+    }
     [Fact]
     public async Task Update_adds_a_ticket_type_that_does_not_exist_yet()
     {

@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using AutoMapper;
 using MediatR;
 using TicketHub.Business.Events.Models;
 using TicketHub.Data.Repositories;
@@ -11,17 +12,23 @@ public class UpdateEventCommand(Guid id, UpdateEventModel model) : IRequest<bool
     public Guid Id { get; } = id;
     public UpdateEventModel Model { get; } = model;
 
-    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext) =>
-        EventRules.Validate(Model.Name, Model.StartsAt, Model.Venue, Model.Price);
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext) => EventRules.Validate(Model);
 
     /// <summary>Xử lý <see cref="UpdateEventCommand"/>.</summary>
-    public class Handler(IEventRepository repository) : IRequestHandler<UpdateEventCommand, bool>
+    public class Handler(IEventRepository repository, IMapper mapper) : IRequestHandler<UpdateEventCommand, bool>
     {
         public async Task<bool> Handle(UpdateEventCommand request, CancellationToken cancellationToken)
         {
-            // Repository tự trả false khi không có sự kiện, nên không cần hỏi GetById trước (đỡ một lượt tới SQL Server).
-            UpdateEventModel model = request.Model;
-            EventDetails details = EventMapper.ToDetails(request.Id, model.Name.Trim(), model.StartsAt, model.Venue.Trim(), model.Price);
+            // Phải nạp sự kiện hiện có trước: AutoMapper.Collection map danh sách hạng vé vào đúng danh sách đang có,
+            // nhờ vậy hạng trùng tên giữ nguyên Id, hạng mới được thêm, hạng không còn thì bị bỏ.
+            EventDetails? details = await repository.GetByIdAsync(request.Id, cancellationToken);
+
+            if (details is null)
+            {
+                return false;
+            }
+
+            mapper.Map(request.Model, details);
 
             return await repository.UpdateAsync(details, cancellationToken);
         }

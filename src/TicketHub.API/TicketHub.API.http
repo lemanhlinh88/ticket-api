@@ -28,3 +28,19 @@ Content-Type: application/json
   "venue": "",
   "price": -1
 }
+
+###
+# Tạo sự kiện với nhiều hạng vé (B4). Không gửi ticketTypes thì price được lưu thành hạng 'Phổ thông'.
+POST {{host}}/api/v1/events
+Content-Type: application/json
+
+{
+  "name": "Hội thảo Angular",
+  "startsAt": "2027-03-20T08:30:00",
+  "venue": "Trung tâm Hội nghị Quốc gia",
+  "price": 0,
+  "ticketTypes": [
+    { "name": "Phổ thông", "price": 300000, "quantity": 200 },
+    { "name": "VIP", "price": 900000, "quantity": 20 }
+  ]
+}
