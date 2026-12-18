@@ -16,3 +16,15 @@ Content-Type: application/json
   "venue": "Nhà hát Lớn Hà Nội",
   "price": 500000
 }
+
+###
+# Dữ liệu sai: trả 400 kèm lỗi theo từng trường (B3)
+POST {{host}}/api/v1/events
+Content-Type: application/json
+
+{
+  "name": "",
+  "startsAt": "2027-01-15T19:30:00",
+  "venue": "",
+  "price": -1
+}

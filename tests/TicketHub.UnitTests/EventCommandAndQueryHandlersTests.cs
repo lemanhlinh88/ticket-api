@@ -1,20 +1,20 @@
 using Moq;
-using TicketHub.Business.Events.Handlers;
+using TicketHub.Business.Events.Commands;
 using TicketHub.Business.Events.Models;
+using TicketHub.Business.Events.Queries;
 using TicketHub.Data.Entities;
 using TicketHub.Data.Repositories;
 
 namespace TicketHub.UnitTests;
 
 /// <summary>
-/// Handler ở tầng Business: kiểm tra quyết định của handler (gọi hàm nào của repository, trả gì),
-/// dùng Moq thay repository nên không phụ thuộc cách lưu trữ.
+/// Handler của Command và Query ở tầng Business: kiểm tra quyết định của handler (gọi hàm nào của repository, trả gì),
+/// dùng Moq thay repository nên không phụ thuộc cách lưu trữ. Việc kiểm tra dữ liệu đầu vào không nằm ở đây
+/// mà ở ValidationBehavior (xem ValidationBehaviorTests và MediatorPipelineTests).
 /// </summary>
-public class EventHandlersTests
+public class EventCommandAndQueryHandlersTests
 {
     private static readonly EventDetails StoredEvent = NewStoredEvent(("Phổ thông", 350_000), ("VIP", 900_000));
-
-    private static readonly SaveEventRequest Request = new("Đêm nhạc", new DateTime(2027, 1, 15), "Nhà hát Lớn", 800_000);
 
     private readonly Mock<IEventRepository> _repository = new();
 
@@ -33,7 +33,7 @@ public class EventHandlersTests
         };
     }
 
-    // ---- GetEventsHandler ----
+    // ---- GetEventsQueryHandler ----
 
     [Theory]
     [InlineData(null)]
@@ -43,7 +43,7 @@ public class EventHandlersTests
     {
         _repository.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync([StoredEvent]);
 
-        var events = await new GetEventsHandler(_repository.Object).HandleAsync(search);
+        var events = await new GetEventsQuery.Handler(_repository.Object).Handle(new GetEventsQuery(search), CancellationToken.None);
 
         Assert.Equal(StoredEvent.Event.Id, Assert.Single(events).Id);
         _repository.Verify(r => r.SearchAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -54,21 +54,25 @@ public class EventHandlersTests
     {
         _repository.Setup(r => r.SearchAsync("hoi thao", It.IsAny<CancellationToken>())).ReturnsAsync([StoredEvent]);
 
-        var events = await new GetEventsHandler(_repository.Object).HandleAsync("  hoi thao  ");
+        var events = await new GetEventsQuery.Handler(_repository.Object).Handle(new GetEventsQuery("  hoi thao  "), CancellationToken.None);
 
         Assert.Equal("Hội thảo .NET", Assert.Single(events).Name);
     }
 
-    // ---- GetEventByIdHandler ----
+    // ---- GetEventByIdQueryHandler ----
 
     [Fact]
     public async Task GetEventById_maps_every_field_and_shows_the_lowest_ticket_price()
     {
         _repository.Setup(r => r.GetByIdAsync(StoredEvent.Event.Id, It.IsAny<CancellationToken>())).ReturnsAsync(StoredEvent);
 
-        var dto = await new GetEventByIdHandler(_repository.Object).HandleAsync(StoredEvent.Event.Id);
+        var dto = await new GetEventByIdQuery.Handler(_repository.Object).Handle(new GetEventByIdQuery(StoredEvent.Event.Id), CancellationToken.None);
 
-        Assert.Equal(new EventDto(StoredEvent.Event.Id, "Hội thảo .NET", new DateTime(2027, 2, 20), "Hà Nội", 350_000), dto);
+        Assert.Equal(StoredEvent.Event.Id, dto?.Id);
+        Assert.Equal("Hội thảo .NET", dto?.Name);
+        Assert.Equal(new DateTime(2027, 2, 20), dto?.StartsAt);
+        Assert.Equal("Hà Nội", dto?.Venue);
+        Assert.Equal(350_000, dto?.Price);
     }
 
     [Fact]
@@ -77,7 +81,7 @@ public class EventHandlersTests
         var withoutTickets = NewStoredEvent();
         _repository.Setup(r => r.GetByIdAsync(withoutTickets.Event.Id, It.IsAny<CancellationToken>())).ReturnsAsync(withoutTickets);
 
-        var dto = await new GetEventByIdHandler(_repository.Object).HandleAsync(withoutTickets.Event.Id);
+        var dto = await new GetEventByIdQuery.Handler(_repository.Object).Handle(new GetEventByIdQuery(withoutTickets.Event.Id), CancellationToken.None);
 
         Assert.Equal(0, dto?.Price);
     }
@@ -85,15 +89,17 @@ public class EventHandlersTests
     [Fact]
     public async Task GetEventById_returns_null_when_event_does_not_exist()
     {
-        var dto = await new GetEventByIdHandler(_repository.Object).HandleAsync(Guid.NewGuid());
+        var dto = await new GetEventByIdQuery.Handler(_repository.Object).Handle(new GetEventByIdQuery(Guid.NewGuid()), CancellationToken.None);
 
         Assert.Null(dto);
     }
 
-    // ---- CreateEventHandler ----
+    // ---- CreateEventCommandHandler ----
+
+    private static readonly CreateEventCommand CreateCommand = EventTestData.Create("Đêm nhạc", new DateTime(2027, 1, 15), "Nhà hát Lớn", 800_000);
 
     [Fact]
-    public async Task CreateEvent_saves_the_request_with_a_new_id()
+    public async Task CreateEvent_saves_the_command_with_a_new_id()
     {
         EventDetails? saved = null;
         _repository
@@ -101,7 +107,7 @@ public class EventHandlersTests
             .Callback<EventDetails, CancellationToken>((e, _) => saved = e)
             .Returns(Task.CompletedTask);
 
-        var dto = await new CreateEventHandler(_repository.Object).HandleAsync(Request);
+        var dto = await new CreateEventCommand.Handler(_repository.Object).Handle(CreateCommand, CancellationToken.None);
 
         Assert.NotEqual(Guid.Empty, dto.Id);
         Assert.Equal(dto.Id, saved?.Event.Id);
@@ -117,7 +123,7 @@ public class EventHandlersTests
             .Callback<EventDetails, CancellationToken>((e, _) => saved = e)
             .Returns(Task.CompletedTask);
 
-        var dto = await new CreateEventHandler(_repository.Object).HandleAsync(Request);
+        var dto = await new CreateEventCommand.Handler(_repository.Object).Handle(CreateCommand, CancellationToken.None);
 
         var ticketType = Assert.Single(saved!.TicketTypes);
         Assert.Equal("Phổ thông", ticketType.Name);
@@ -126,14 +132,32 @@ public class EventHandlersTests
         Assert.Equal(800_000, dto.Price);
     }
 
-    // ---- UpdateEventHandler ----
+    [Fact]
+    public async Task CreateEvent_trims_spaces_around_name_and_venue()
+    {
+        EventDetails? saved = null;
+        _repository
+            .Setup(r => r.AddAsync(It.IsAny<EventDetails>(), It.IsAny<CancellationToken>()))
+            .Callback<EventDetails, CancellationToken>((e, _) => saved = e)
+            .Returns(Task.CompletedTask);
+        var command = EventTestData.Create("  Đêm nhạc  ", new DateTime(2027, 1, 15), "  Nhà hát Lớn ", 1);
+
+        await new CreateEventCommand.Handler(_repository.Object).Handle(command, CancellationToken.None);
+
+        Assert.Equal("Đêm nhạc", saved?.Event.Name);
+        Assert.Equal("Nhà hát Lớn", saved?.Venue.Name);
+    }
+
+    // ---- UpdateEventCommandHandler ----
+
+    private static UpdateEventCommand UpdateCommand(Guid id) => EventTestData.Update(id, "Đêm nhạc", new DateTime(2027, 1, 15), "Nhà hát Lớn", 800_000);
 
     [Fact]
     public async Task UpdateEvent_returns_false_when_repository_finds_no_event()
     {
         _repository.Setup(r => r.UpdateAsync(It.IsAny<EventDetails>(), It.IsAny<CancellationToken>())).ReturnsAsync(false);
 
-        var updated = await new UpdateEventHandler(_repository.Object).HandleAsync(Guid.NewGuid(), Request);
+        var updated = await new UpdateEventCommand.Handler(_repository.Object).Handle(UpdateCommand(Guid.NewGuid()), CancellationToken.None);
 
         Assert.False(updated);
     }
@@ -143,7 +167,7 @@ public class EventHandlersTests
     {
         _repository.Setup(r => r.UpdateAsync(It.IsAny<EventDetails>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
 
-        var updated = await new UpdateEventHandler(_repository.Object).HandleAsync(StoredEvent.Event.Id, Request);
+        var updated = await new UpdateEventCommand.Handler(_repository.Object).Handle(UpdateCommand(StoredEvent.Event.Id), CancellationToken.None);
 
         Assert.True(updated);
         _repository.Verify(
@@ -153,12 +177,12 @@ public class EventHandlersTests
             Times.Once);
     }
 
-    // ---- DeleteEventHandler ----
+    // ---- DeleteEventCommandHandler ----
 
     [Fact]
     public async Task DeleteEvent_returns_false_when_event_does_not_exist()
     {
-        var deleted = await new DeleteEventHandler(_repository.Object).HandleAsync(Guid.NewGuid());
+        var deleted = await new DeleteEventCommand.Handler(_repository.Object).Handle(new DeleteEventCommand(Guid.NewGuid()), CancellationToken.None);
 
         Assert.False(deleted);
     }
@@ -169,7 +193,7 @@ public class EventHandlersTests
         var id = Guid.NewGuid();
         _repository.Setup(r => r.DeleteAsync(id, It.IsAny<CancellationToken>())).ReturnsAsync(true);
 
-        var deleted = await new DeleteEventHandler(_repository.Object).HandleAsync(id);
+        var deleted = await new DeleteEventCommand.Handler(_repository.Object).Handle(new DeleteEventCommand(id), CancellationToken.None);
 
         Assert.True(deleted);
     }

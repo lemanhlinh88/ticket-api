@@ -28,17 +28,17 @@ internal static class EventMapper
     /// Chỉ mô tả những gì request nói: địa điểm theo tên và một hạng vé mặc định mang giá đã nhập.
     /// Repository lo việc dùng lại địa điểm đã có, điền các Id liên kết và đối chiếu hạng vé với dữ liệu trong SQL Server.
     /// </summary>
-    public static EventDetails ToDetails(Guid id, SaveEventRequest request) => new()
+    public static EventDetails ToDetails(Guid id, string name, DateTime startsAt, string venue, decimal price) => new()
     {
-        Event = new Event { Id = id, Name = request.Name, StartsAt = request.StartsAt },
-        Venue = new Venue { Name = request.Venue },
+        Event = new Event { Id = id, Name = name, StartsAt = startsAt },
+        Venue = new Venue { Name = venue },
         TicketTypes =
         [
             new TicketType
             {
                 Id = Guid.NewGuid(),
                 Name = DefaultTicketTypeName,
-                Price = request.Price,
+                Price = price,
                 Quantity = DefaultTicketQuantity
             }
         ]
