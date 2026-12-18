@@ -46,6 +46,50 @@ public sealed class EfUserRepositoryTests : IDisposable
         return await context.Users.CountAsync();
     }
 
+    [Fact]
+    public async Task A_user_can_be_found_by_their_directory_identifier()
+    {
+        var user = NewUser();
+        user.LdapId = "uuid-cong-ty-1";
+        await new EfUserRepository(NewContext()).TryAddAsync(user);
+
+        var found = await new EfUserRepository(NewContext()).FindByLdapIdAsync("uuid-cong-ty-1");
+
+        Assert.Equal(user.Id, found!.Id);
+    }
+
+    [Fact]
+    public async Task An_unknown_directory_identifier_finds_nobody()
+    {
+        await new EfUserRepository(NewContext()).TryAddAsync(NewUser());
+
+        Assert.Null(await new EfUserRepository(NewContext()).FindByLdapIdAsync("khong-co"));
+    }
+
+    [Fact]
+    public async Task A_directory_identifier_can_belong_to_only_one_account_even_with_a_different_email()
+    {
+        var first = NewUser("mot@example.com");
+        first.LdapId = "uuid-chung";
+        var second = NewUser("hai@example.com");
+        second.LdapId = "uuid-chung";
+        await new EfUserRepository(NewContext()).TryAddAsync(first);
+
+        // Không phải "trùng email" nên không được báo là false êm đẹp: đây là dữ liệu mâu thuẫn, chỉ mục duy nhất chặn lại và lỗi phải lộ ra.
+        await Assert.ThrowsAsync<DbUpdateException>(() => new EfUserRepository(NewContext()).TryAddAsync(second));
+        Assert.Equal(1, await CountAsync());
+    }
+
+    [Fact]
+    public async Task Many_accounts_without_a_directory_identifier_are_fine()
+    {
+        await new EfUserRepository(NewContext()).TryAddAsync(NewUser("mot@example.com"));
+
+        bool added = await new EfUserRepository(NewContext()).TryAddAsync(NewUser("hai@example.com"));
+
+        Assert.True(added);
+    }
+
     /// <summary>Chèn một dòng trước khi context kia lưu: dựng đúng tình huống "request khác vừa đăng ký trúng email này".</summary>
     private sealed class InsertCompetingUserInterceptor(Func<Task> insertCompetitor) : SaveChangesInterceptor
     {

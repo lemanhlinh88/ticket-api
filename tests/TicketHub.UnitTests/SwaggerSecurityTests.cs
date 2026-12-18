@@ -50,6 +50,7 @@ public class SwaggerSecurityTests(TicketHubApiFactory factory) : IClassFixture<T
     [InlineData("/api/v{version}/auth/register", "post")]
     [InlineData("/api/v{version}/auth/login", "post")]
     [InlineData("/api/v{version}/auth/google", "post")]
+    [InlineData("/api/v{version}/auth/ldap", "post")]
     [InlineData("/connect/token", "post")]
     public async Task Endpoints_anyone_can_call_show_no_lock(string path, string method)
     {

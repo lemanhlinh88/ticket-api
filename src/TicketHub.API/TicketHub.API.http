@@ -110,6 +110,17 @@ Content-Type: application/x-www-form-urlencoded
 grant_type=client_credentials
 
 ###
+# B9 · Đăng nhập bằng tài khoản công ty qua LDAP (mặc định tắt, trả 404; Development đã bật sẵn và trỏ tới OpenLDAP: docker compose up -d openldap).
+# Tài khoản và mật khẩu mẫu nằm trong docker/ldap/bootstrap.ldif. Kết quả: 200 (JWT), 400, 401 (sai thông tin), 403 (không thuộc nhóm nào), 409, 503 (không liên lạc được thư mục).
+POST {{host}}/api/v1/auth/ldap
+Content-Type: application/json
+
+{
+  "username": "an",
+  "password": "dan-mat-khau-trong-bootstrap-ldif-vao-day"
+}
+
+###
 # B8 · Dùng token dịch vụ (lấy ở trên) để gọi endpoint dành cho dịch vụ. Token của người dùng thường: 403.
 GET {{host}}/api/v1/service/ping
 Authorization: Bearer {{token}}

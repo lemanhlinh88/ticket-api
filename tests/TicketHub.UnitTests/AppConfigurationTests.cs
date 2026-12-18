@@ -285,6 +285,9 @@ public sealed class AppConfigurationTests : IDisposable
         // B8: secret gốc của client dịch vụ và danh sách client chỉ có ở Development; nơi khác lấy từ biến môi trường hoặc Vault.
         Assert.Null(configuration["ServiceAuth:ClientSecret"]);
         Assert.Empty(configuration.GetSection("ServiceClients:Clients").GetChildren());
+
+        // B9: tài khoản tra cứu thư mục chỉ có ở Development; nơi khác lấy mật khẩu từ biến môi trường (Ldap__BindPassword) hoặc Vault.
+        Assert.Equal(string.Empty, configuration["Ldap:BindPassword"]);
     }
 
     [Theory]

@@ -101,6 +101,10 @@ namespace TicketHub.Data.Migrations
                         .HasMaxLength(255)
                         .HasColumnType("nvarchar(255)");
 
+                    b.Property<string>("LdapId")
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
                     b.Property<string>("PasswordHash")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
@@ -118,6 +122,10 @@ namespace TicketHub.Data.Migrations
                     b.HasIndex("GoogleSubject")
                         .IsUnique()
                         .HasFilter("[GoogleSubject] IS NOT NULL");
+
+                    b.HasIndex("LdapId")
+                        .IsUnique()
+                        .HasFilter("[LdapId] IS NOT NULL");
 
                     b.ToTable("Users", (string)null);
                 });
