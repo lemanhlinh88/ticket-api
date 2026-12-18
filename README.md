@@ -1,6 +1,6 @@
 # ticket-api – Backend TicketHub (.NET 10)
 
-Dự án học theo kế hoạch "Kế hoạch học TicketHub". Hiện đang ở **bước B6**: API CRUD sự kiện lưu trong SQL Server qua EF Core, tách thành Command và Query bằng MediatR (Pipeline Behavior kiểm tra dữ liệu và ghi log), map dữ liệu bằng AutoMapper, quản lý danh sách hạng vé của từng sự kiện, có Swagger và versioning theo URL, bộ unit test phủ toàn bộ code có logic (đo bằng coverlet), cấu hình theo môi trường bằng Options pattern và một client webhook dùng IHttpClientFactory.
+Dự án học theo kế hoạch "Kế hoạch học TicketHub". Hiện đang ở **bước B7**: API CRUD sự kiện lưu trong SQL Server qua EF Core, tách thành Command và Query bằng MediatR (Pipeline Behavior kiểm tra dữ liệu và ghi log), map dữ liệu bằng AutoMapper, quản lý danh sách hạng vé của từng sự kiện, có Swagger và versioning theo URL, bộ unit test phủ toàn bộ code có logic (đo bằng coverlet), cấu hình theo môi trường bằng Options pattern, một client webhook dùng IHttpClientFactory, và đăng ký, đăng nhập bằng BCrypt + JWT với ba vai trò (Khách, Ban tổ chức, Admin).
 
 ## Chạy
 
@@ -95,7 +95,7 @@ dotnet ef database update --project src/TicketHub.Data --startup-project src/Tic
   - Map dữ liệu (`EventProfileTests`, có `AssertConfigurationIsValid`).
   - Repository trên SQLite (`EfEventRepositoryTests`), seeder (`SampleDataSeederTests`), đăng ký DI và hình dạng mô hình dữ liệu (`DataLayerSetupTests`: không khóa ngoại, chỉ mục duy nhất, collation, tự thử lại).
   - Controller (`EventsControllerTests`): kiểm mã HTTP 200/201/204/404 và việc gói request đúng Command, Query.
-- **Số liệu hiện tại:** 131 test, phủ 100% số dòng và khoảng 98% số nhánh.
+- **Số liệu:** đến B5 là 131 test, phủ 100% số dòng. Từ B7 có thêm test tích hợp chạy cả API trong bộ nhớ, xem số liệu mới nhất ở mục B7 bên dưới.
 - **Loại khỏi độ phủ** (`tests/TicketHub.UnitTests/coverlet.runsettings`): thư mục `Migrations` (code EF sinh) và `Program.cs` (chỉ lắp dịch vụ, kiểm bằng cách chạy API thật). Muốn đo cả hai thì sửa `ExcludeByFile`.
 - **Giới hạn của SQLite:** không có collation `Latin1_General_100_CI_AI` của SQL Server, nên việc tìm không dấu (`hoi thao` ra `Hội thảo`) chỉ kiểm được trên SQL Server thật. Test chỉ kiểm collation có được khai báo trên model.
 - Độ phủ 100% là số dòng đã chạy qua chứ chưa chắc đã kiểm đúng; vì vậy test viết theo hành vi (mã trả về, dữ liệu lưu) chứ không theo từng dòng code.
@@ -111,13 +111,17 @@ dotnet ef database update --project src/TicketHub.Data --startup-project src/Tic
 | Database | `CommandTimeoutSeconds` | 30 | mặc định | mặc định | mặc định |
 | Swagger | `Enabled` | tắt | **bật** | **bật** | tắt |
 | Webhook | `Enabled`, `Url`, `TimeoutSeconds` | tắt, rỗng, 5 | mặc định | mặc định | mặc định |
+| Jwt | `Issuer`, `Audience`, `ExpiryMinutes` | TicketHub, TicketHub.Client, 60 | mặc định | mặc định | mặc định |
+| Jwt | `SigningKey` | **không có** (bắt buộc, từ 32 byte) | khóa riêng cho máy học | phải đặt `Jwt__SigningKey` | phải đặt `Jwt__SigningKey` |
+| Password | `WorkFactor` (BCrypt) | 12 | mặc định | mặc định | mặc định |
+| Seed | `Users` (tài khoản mẫu) | rỗng | 3 tài khoản (Admin, Ban tổ chức, Khách) | rỗng | rỗng |
 | Logging | `LogLevel:Default` | Information | Information | Information | Warning (riêng `TicketHub` là Information) |
 
 - **Options pattern:** mỗi tầng tự đăng ký mục cấu hình của mình: `DatabaseOptions` (tầng Data), `WebhookOptions` (tầng Business), `SwaggerOptions` (API). Mỗi lớp có giá trị mặc định, ràng buộc (`[Range]`, và với webhook là địa chỉ http/https hợp lệ khi bật) và được kiểm tra ngay lúc khởi động (`ValidateOnStart`): đặt sai thì API không chạy và nói rõ khóa nào sai, ví dụ `Database__MaxRetryCount=99`. Code nghiệp vụ không đọc khóa bằng chuỗi mà xin `IOptions<T>` qua DI.
 - **Thêm một setting mới:** thêm thuộc tính vào lớp Options tương ứng, thêm khóa cùng tên vào `appsettings.json` (và file môi trường nếu cần giá trị khác), rồi dùng qua `IOptions<T>`. Không phải sửa chỗ `Bind`.
 - **Cờ thay cho tên môi trường:** việc tự migrate, nạp dữ liệu mẫu và bật Swagger không còn kiểm tra `IsDevelopment()` trong `Program.cs` mà đọc cờ cấu hình, nên đổi hành vi một môi trường chỉ cần sửa file hoặc đặt biến, không sửa code. Môi trường thật mặc định không tự migrate: chạy `dotnet ef database update` hoặc script migration có kiểm soát.
 - **Biến môi trường:** hai dấu gạch dưới thay cho dấu hai chấm, ví dụ `Database__MaxRetryCount=1`, `Webhook__Enabled=true`, `ConnectionStrings__TicketHub=...`.
-- **Không có secret trong file dùng chung:** chuỗi kết nối chỉ nằm trong `appsettings.Development.json` (mật khẩu máy học), các file còn lại không có; địa chỉ webhook cũng không bao giờ ghi vào file vì có thể chứa mã bí mật. Có test giữ điều này. Về sau B11 đưa chuỗi kết nối vào Vault.
+- **Không có secret trong file dùng chung:** chuỗi kết nối, khóa ký JWT và tài khoản mẫu chỉ nằm trong `appsettings.Development.json` (giá trị dùng cho máy học), các file còn lại không có; địa chỉ webhook cũng không bao giờ ghi vào file vì có thể chứa mã bí mật. Có test giữ điều này. Về sau B11 đưa chuỗi kết nối vào Vault.
 - **Thử Production trên máy:**
 
 ```powershell
@@ -141,9 +145,39 @@ dotnet run --project src/TicketHub.API --no-launch-profile
 - **Làm kiểu "cố gắng hết sức":** lỗi mạng, quá thời gian hay mã trả về khác 2xx chỉ ghi log Warning, không làm hỏng thao tác tạo, sửa hay xóa (đã thử với webhook không ai nghe). Log chỉ ghi mã trả về, tên sự kiện và Id, không ghi địa chỉ vì nó có thể chứa mã bí mật. Request bị người dùng hủy thì vẫn được truyền đi chứ không bị nuốt.
 - **Giới hạn đã biết:** webhook gọi ngay trong request (tạo, sửa, xóa) nên có thể cộng thêm tối đa `Webhook:TimeoutSeconds`; B23 (RabbitMQ) sẽ đưa việc này ra ngoài request. Chưa có thử lại hay ký (HMAC): B18 (ExternalClients, retry, timeout) làm tiếp phần client gọi dịch vụ ngoài.
 - **JetBrains.Annotations:** gói chỉ dùng lúc biên dịch (`PrivateAssets=all`); hiện dùng `[UsedImplicitly]` cho các lớp Options vì chúng chỉ được gán giá trị bằng reflection khi bind cấu hình, để IDE không báo "không dùng".
+## Đăng ký, đăng nhập và phân quyền (B7)
+
+**Luồng chung:** đăng ký (`POST /api/v1/auth/register`) tạo tài khoản Khách → đăng nhập (`POST /api/v1/auth/login`) trả `accessToken` (JWT) → các request sau gửi tiêu đề `Authorization: Bearer <token>` → API kiểm tra token rồi mới xét quyền theo vai trò.
+
+| Endpoint | Ai được gọi | Kết quả |
+| --- | --- | --- |
+| `GET /api/v1/events`, `GET /api/v1/events/{id}` | mọi người | 200 |
+| `POST`, `PUT`, `DELETE /api/v1/events…` | Ban tổ chức, Admin | 201/204; không có token **401**; sai vai trò **403** |
+| `POST /api/v1/auth/register` | mọi người | 201 (luôn là Khách); email đã dùng **409**; dữ liệu sai **400** |
+| `POST /api/v1/auth/login` | mọi người | 200 kèm token; sai email hoặc mật khẩu **401** (cùng một thông báo) |
+| `GET /api/v1/auth/me` | đã đăng nhập | 200 (đọc từ token, không hỏi database) |
+| `PUT /api/v1/users/{id}/role` | Admin | 204; không có người dùng **404**; vai trò sai hoặc tự đổi của chính mình **400** |
+
+- **Băm mật khẩu (BCrypt.Net-Next):** database chỉ lưu chuỗi băm (60 ký tự, đã gồm muối ngẫu nhiên và hệ số công việc), không lưu mật khẩu. Dùng bản `Enhanced` (băm SHA-384 trước khi BCrypt) vì BCrypt gốc chỉ đọc 72 byte đầu của mật khẩu. Hệ số mặc định 12 (cấu hình `Password:WorkFactor`). Mật khẩu từ 8 đến 128 ký tự.
+- **Chống dò tài khoản:** sai mật khẩu và email không tồn tại trả đúng cùng một phản hồi; khi không có tài khoản, API vẫn băm một chuỗi giả để thời gian phản hồi không tiết lộ email nào đã đăng ký. Đăng ký email trùng thì không tránh được việc lộ (phải báo 409).
+- **JWT (System.IdentityModel.Tokens.Jwt):** ký HMAC-SHA256, mang `sub` (Id), `email`, `name`, `role`, `jti`, hạn `Jwt:ExpiryMinutes`. Luật kiểm tra token (`JwtOptions.CreateValidationParameters`) đặt một chỗ cho cả nơi cấp lẫn middleware: kiểm tra chữ ký, issuer, audience, hạn (lệch đồng hồ tối đa 30 giây), và **ghim thuật toán vào HS256** nên token tự khai thuật toán khác (kể cả `none`) bị từ chối. Có test cho các kiểu giả mạo: sai khóa, sửa nội dung, không chữ ký, sai thuật toán, hết hạn.
+- **Khóa ký:** bắt buộc, tối thiểu 32 byte; thiếu hoặc ngắn thì API không khởi động. Development có khóa riêng cho máy học; Staging và Production phải đặt biến môi trường `Jwt__SigningKey` (B11 sẽ chuyển vào Vault).
+- **Vai trò:** `Customer` (Khách), `Organizer` (Ban tổ chức), `Admin`. Tự đăng ký luôn là Khách (vai trò không đọc từ dữ liệu client). Chỉ Admin đổi được vai trò, và không tự đổi của chính mình để không khóa mất quyền quản trị. Vai trò nằm trong token nên đổi vai trò chỉ có hiệu lực ở **lần đăng nhập sau** (token cũ giữ vai trò cũ tới khi hết hạn).
+- **Tài khoản mẫu (Development):** khi `Database:SeedSampleData` bật, API tạo 3 tài khoản từ mục `Seed:Users` của `appsettings.Development.json` (email, vai trò và mật khẩu xem trong file đó). Tài khoản đã có thì giữ nguyên.
+- **Tạo Admin đầu tiên ở môi trường thật:** chưa có endpoint (cố ý, vì không có cách an toàn để tự phong Admin qua API). Đăng ký tài khoản bình thường rồi đổi vai trò thẳng trong database: `UPDATE Users SET Role = 'Admin' WHERE Email = '...'`.
+- **Swagger:** có nút Authorize (dán token lấy từ login); chỉ endpoint cần đăng nhập mới hiện ổ khóa.
+- **Cấu trúc:** `Business/Auth` (băm mật khẩu, cấp token, ba command, seeder), `Data` (entity `User`, bảng `Users` với chỉ mục email duy nhất và không có khóa ngoại, `EfUserRepository`), `API` (`AuthController`, `UsersController`, cấu hình JwtBearer). Email được chuẩn hóa (cắt khoảng trắng, chữ thường) trước khi lưu và tra cứu.
+- **Test:** ngoài test đơn vị, `TicketHubApiFactory` chạy cả API thật (middleware, controller, MediatR, JWT) trong bộ nhớ với SQLite để kiểm tra mã 401/403, thứ tự xác thực rồi phân quyền, và vòng đăng ký, đăng nhập, đổi vai trò. Số liệu khi hoàn thành B7: 399 test, phủ 100% số dòng và khoảng 95% số nhánh (đo bằng `./scripts/coverage.ps1`).
+
+**Giới hạn đã biết (chưa làm trong B7):**
+- Chưa có refresh token và chưa thu hồi được token đã cấp: token hết hạn mới hết hiệu lực (mặc định 60 phút).
+- Chưa giới hạn số lần đăng nhập sai (rate limiting, khóa tạm tài khoản), nên có thể bị dò mật khẩu bằng cách thử liên tục. Cần làm trước khi đưa ra môi trường thật.
+- Chưa xác minh email, chưa có quên mật khẩu hay đổi mật khẩu.
+- Sự kiện chưa có chủ sở hữu: mọi Ban tổ chức đều sửa, xóa được mọi sự kiện.
+- Đăng nhập Google và OIDC làm ở B8, tài khoản công ty qua LDAP ở B9.
 ## Bước tiếp theo
 
-B7: đăng ký, đăng nhập với BCrypt (băm mật khẩu) và JWT, ba vai trò Khách, Ban tổ chức, Admin.
+B8: đăng nhập bằng Google (OpenID Connect) và client credentials khi service gọi service.
 
 ## Kế hoạch học
 

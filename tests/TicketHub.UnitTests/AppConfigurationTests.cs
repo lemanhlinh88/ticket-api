@@ -269,12 +269,18 @@ public sealed class AppConfigurationTests : IDisposable
     [InlineData(null)]
     [InlineData("Staging")]
     [InlineData("Production")]
-    public void Settings_files_other_than_Development_hold_no_connection_string_or_password(string? environment)
+    public void Settings_files_other_than_Development_hold_no_connection_string_password_or_signing_key(string? environment)
     {
         var configuration = TestConfiguration.LoadApiSettings(environment);
 
         Assert.Null(configuration.GetConnectionString("TicketHub"));
-        Assert.DoesNotContain(configuration.AsEnumerable(), pair => pair.Key.Contains("Password", StringComparison.OrdinalIgnoreCase));
+        Assert.Null(configuration["Jwt:SigningKey"]);
+
+        // Chỉ xét khóa có giá trị và tên cuối là Password: mục "Password" (cấu hình băm, có khóa WorkFactor) không phải mật khẩu.
+        Assert.DoesNotContain(
+            configuration.AsEnumerable(),
+            pair => pair.Value is not null && pair.Key.Split(":")[^1].Equals("Password", StringComparison.OrdinalIgnoreCase));
+        Assert.Empty(configuration.GetSection("Seed:Users").GetChildren());
     }
 
     [Theory]
@@ -291,11 +297,15 @@ public sealed class AppConfigurationTests : IDisposable
     [InlineData("Development")]
     [InlineData("Staging")]
     [InlineData("Production")]
-    public void Every_environment_file_gives_options_that_pass_the_startup_check_once_a_connection_string_is_supplied(string environment)
+    public void Every_environment_file_gives_options_that_pass_the_startup_check_once_the_secrets_are_supplied(string environment)
     {
         var configuration = new ConfigurationBuilder()
             .AddConfiguration(TestConfiguration.LoadApiSettings(environment))
-            .AddInMemoryCollection([KeyValuePair.Create("ConnectionStrings:TicketHub", (string?)TestConfiguration.FakeSqlServerConnectionString)])
+            .AddInMemoryCollection(
+            [
+                KeyValuePair.Create("ConnectionStrings:TicketHub", (string?)TestConfiguration.FakeSqlServerConnectionString),
+                KeyValuePair.Create("Jwt:SigningKey", (string?)TestConfiguration.FakeJwtSigningKey)
+            ])
             .Build();
 
         ValidateOnStart(configuration);

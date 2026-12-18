@@ -18,6 +18,7 @@ public class TicketHubDbContext(DbContextOptions<TicketHubDbContext> options) : 
     public DbSet<Event> Events => Set<Event>();
     public DbSet<Venue> Venues => Set<Venue>();
     public DbSet<TicketType> TicketTypes => Set<TicketType>();
+    public DbSet<User> Users => Set<User>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

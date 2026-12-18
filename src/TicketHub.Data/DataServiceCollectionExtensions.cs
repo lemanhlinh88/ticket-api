@@ -51,6 +51,7 @@ public static class DataServiceCollectionExtensions
 
         // Scoped: mỗi request một DbContext và một repository, dùng chung trong request đó rồi bỏ.
         services.AddScoped<IEventRepository, EfEventRepository>();
+        services.AddScoped<IUserRepository, EfUserRepository>();
 
         return services;
     }

@@ -1,7 +1,9 @@
 using AutoMapper.EquivalencyExpression;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using TicketHub.Business.Auth;
 using TicketHub.Business.Common.Behaviors;
 using TicketHub.Business.Notifications;
 
@@ -11,7 +13,7 @@ public static class BusinessServiceCollectionExtensions
 {
     /// <summary>
     /// Đăng ký MediatR (tự tìm mọi handler trong assembly này, rồi gắn các Pipeline Behavior), AutoMapper (tự tìm mọi Profile)
-    /// và client webhook (cấu hình ở mục Webhook của <paramref name="configuration"/>).
+    /// client webhook (mục Webhook) và phần đăng nhập: băm mật khẩu, cấp JWT (mục Jwt, Password, Seed của <paramref name="configuration"/>).
     /// Repository mà handler cần do tầng Data đăng ký (AddTicketHubData).
     /// </summary>
     public static IServiceCollection AddTicketHubBusiness(this IServiceCollection services, IConfiguration configuration)
@@ -35,8 +37,37 @@ public static class BusinessServiceCollectionExtensions
         });
 
         AddWebhookNotifier(services, configuration);
+        AddAuthentication(services, configuration);
 
         return services;
+    }
+
+    private static void AddAuthentication(IServiceCollection services, IConfiguration configuration)
+    {
+        // Thiếu khóa ký JWT (hoặc khóa quá ngắn) làm API dừng ngay lúc khởi động thay vì chạy mà không ai đăng nhập được.
+        services.AddOptions<JwtOptions>()
+            .Bind(configuration.GetSection(JwtOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        services.AddOptions<PasswordOptions>()
+            .Bind(configuration.GetSection(PasswordOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        services.AddOptions<SeedOptions>()
+            .Bind(configuration.GetSection(SeedOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        // Đồng hồ đi qua TimeProvider để test đặt được giờ giả (kiểm tra token hết hạn mà không phải chờ).
+        services.TryAddSingleton(TimeProvider.System);
+
+        // Singleton: không giữ trạng thái theo request; hasher giữ sẵn một chuỗi băm giả cho đăng nhập email không tồn tại.
+        services.AddSingleton<IPasswordHasher, BcryptPasswordHasher>();
+        services.AddSingleton<ITokenService, JwtTokenService>();
+
+        services.AddScoped<DevelopmentUserSeeder>();
     }
 
     private static void AddWebhookNotifier(IServiceCollection services, IConfiguration configuration)

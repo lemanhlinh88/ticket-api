@@ -13,9 +13,29 @@ internal static class TestConfiguration
             .AddInMemoryCollection(values.Select(value => KeyValuePair.Create(value.Key, value.Value)))
             .Build();
 
-    /// <summary>Cấu hình tối thiểu để tầng Data chạy: chỉ có chuỗi kết nối giả, mọi thứ khác dùng mặc định.</summary>
-    public static IConfiguration WithConnection(params (string Key, string? Value)[] more) =>
-        Create([("ConnectionStrings:TicketHub", FakeSqlServerConnectionString), ..more]);
+    /// <summary>Khóa ký JWT giả. Dài hơn 64 byte để test ký được cả bằng HS512 (thử giả mạo thuật toán). Chỉ dùng trong test.</summary>
+    public const string FakeJwtSigningKey = "test-only-signing-key-0123456789-abcdef-0123456789-abcdef-0123456789";
+
+    public const string FakeIssuer = "TicketHub.Tests";
+    public const string FakeAudience = "TicketHub.Tests.Client";
+
+    /// <summary>Cấu hình tối thiểu để API dựng được: chuỗi kết nối giả và mục Jwt, còn lại dùng mặc định. <paramref name="more"/> ghi đè từng khóa.</summary>
+    public static IConfiguration WithConnection(params (string Key, string? Value)[] more)
+    {
+        (string Key, string? Value)[] defaults =
+        [
+            ("ConnectionStrings:TicketHub", FakeSqlServerConnectionString),
+            ("Jwt:Issuer", FakeIssuer),
+            ("Jwt:Audience", FakeAudience),
+            ("Jwt:SigningKey", FakeJwtSigningKey),
+            ("Password:WorkFactor", "4")
+        ];
+
+        // Khóa đặt sau ghi đè khóa đặt trước, đúng như thứ tự lớp cấu hình thật (từ điển bên dưới không cho phép khóa trùng nên phải gộp trước).
+        var merged = defaults.Concat(more).GroupBy(setting => setting.Key).Select(group => group.Last());
+
+        return Create([..merged]);
+    }
 
     /// <summary>Đọc đúng các file appsettings của project API theo thứ tự lớp như ASP.NET Core: appsettings.json rồi appsettings.{môi trường}.json.</summary>
     public static IConfiguration LoadApiSettings(string? environment)
