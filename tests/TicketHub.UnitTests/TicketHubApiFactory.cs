@@ -33,6 +33,7 @@ public class TicketHubApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Jwt:Issuer", TestConfiguration.FakeIssuer);
         builder.UseSetting("Jwt:Audience", TestConfiguration.FakeAudience);
         builder.UseSetting("Jwt:SigningKey", TestConfiguration.FakeJwtSigningKey);
+        builder.UseSetting("XmlSigning:PrivateKeyPem", TestConfiguration.FakeXmlSigningKeyPem);
         builder.UseSetting("Password:WorkFactor", "4");
 
         // Một client dịch vụ (client credentials, B8): máy chủ chỉ giữ chuỗi băm, còn client dùng secret gốc.

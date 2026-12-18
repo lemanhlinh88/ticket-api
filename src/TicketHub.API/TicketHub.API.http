@@ -139,3 +139,22 @@ Content-Type: application/json
 # B8 · Dùng token dịch vụ (lấy ở trên) để gọi endpoint dành cho dịch vụ. Token của người dùng thường: 403.
 GET {{host}}/api/v1/service/ping
 Authorization: Bearer {{token}}
+###
+# B12 · Xuất tập tin cấu hình vé của một sự kiện, đã ký số XML (Ban tổ chức hoặc Admin). Thay id bằng id của một sự kiện (GET /api/v1/events). Không có sự kiện: 404.
+GET {{host}}/api/v1/ticket-configs/events/dan-id-su-kien-vao-day
+Authorization: Bearer {{token}}
+
+###
+# B12 · Kiểm tra chữ ký (mọi người đã đăng nhập, kể cả token dịch vụ). Dán nguyên văn tập tin XML vào trường xml, kể cả khoảng trắng, vì chữ ký phủ cả chúng.
+# Luôn trả 200 kèm isValid và status (Valid, InvalidSignature, MissingSignature, NotWellFormed, UnexpectedStructure, UnsupportedAlgorithm, TooLarge). Thiếu xml: 400.
+POST {{host}}/api/v1/ticket-configs/verify
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "xml": "dan-noi-dung-xml-da-ky-vao-day"
+}
+
+###
+# B12 · Khóa công khai (PEM) để bên ngoài tự kiểm tra chữ ký. Ai cũng gọi được.
+GET {{host}}/api/v1/ticket-configs/public-key

@@ -16,6 +16,16 @@ internal static class TestConfiguration
     /// <summary>Khóa ký JWT giả. Dài hơn 64 byte để test ký được cả bằng HS512 (thử giả mạo thuật toán). Chỉ dùng trong test.</summary>
     public const string FakeJwtSigningKey = "test-only-signing-key-0123456789-abcdef-0123456789-abcdef-0123456789";
 
+    /// <summary>Khóa riêng RSA 2048 bit sinh mới mỗi lần chạy test (không có khóa nào nằm trong kho mã), dùng để ký XML (B12).</summary>
+    public static readonly string FakeXmlSigningKeyPem = NewRsaPrivateKeyPem(2048);
+
+    public static string NewRsaPrivateKeyPem(int bits)
+    {
+        using var rsa = System.Security.Cryptography.RSA.Create(bits);
+
+        return rsa.ExportPkcs8PrivateKeyPem();
+    }
+
     public const string FakeIssuer = "TicketHub.Tests";
     public const string FakeAudience = "TicketHub.Tests.Client";
 
@@ -28,6 +38,7 @@ internal static class TestConfiguration
             ("Jwt:Issuer", FakeIssuer),
             ("Jwt:Audience", FakeAudience),
             ("Jwt:SigningKey", FakeJwtSigningKey),
+            ("XmlSigning:PrivateKeyPem", FakeXmlSigningKeyPem),
             ("Password:WorkFactor", "4")
         ];
 

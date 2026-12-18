@@ -2,7 +2,7 @@
 .SYNOPSIS
   Nạp secret mẫu của Development vào Vault dev trong Docker (B11).
 .DESCRIPTION
-  Đọc các giá trị secret đang nằm trong appsettings.Development.json (chuỗi kết nối, khóa ký JWT, mật khẩu tra cứu LDAP, secret client dịch vụ)
+  Đọc các giá trị secret đang nằm trong appsettings.Development.json (chuỗi kết nối, khóa ký JWT, mật khẩu tra cứu LDAP, secret client dịch vụ, khóa riêng ký XML)
   rồi ghi vào secret secret/tickethub của Vault, để API chạy với Vault__Enabled=true lấy chúng từ Vault. Không in giá trị secret ra màn hình.
   Chỉ dùng cho máy học: Vault dev lưu trong bộ nhớ, dừng container là mất, nạp lại bằng chính script này.
 #>
@@ -27,6 +27,7 @@ $wanted = [ordered]@{
     'Jwt:SigningKey'              = $settings.Jwt.SigningKey
     'Ldap:BindPassword'           = $settings.Ldap.BindPassword
     'ServiceAuth:ClientSecret'    = $settings.ServiceAuth.ClientSecret
+    'XmlSigning:PrivateKeyPem'    = $settings.XmlSigning.PrivateKeyPem
 }
 
 $pairs = @()

@@ -265,6 +265,41 @@ public sealed class AppConfigurationTests : IDisposable
         Assert.Equal(("Information", "Warning"), (development, production));
     }
 
+    [Fact]
+    public void The_Development_settings_hold_a_usable_xml_signing_key_for_the_learning_machine()
+    {
+        var options = new TicketHub.Business.Signing.XmlSigningOptions { PrivateKeyPem = TestConfiguration.LoadApiSettings("Development")["XmlSigning:PrivateKeyPem"]! };
+
+        Assert.Empty(options.Validate(new System.ComponentModel.DataAnnotations.ValidationContext(options)));
+    }
+
+    [Fact]
+    public void Missing_xml_signing_key_stops_startup_with_a_message_that_names_the_environment_variable()
+    {
+        var exception = Assert.Throws<OptionsValidationException>(() => ValidateOnStart(TestConfiguration.WithConnection(("XmlSigning:PrivateKeyPem", null))));
+
+        Assert.Contains("XmlSigning__PrivateKeyPem", exception.Message);
+    }
+
+    [Fact]
+    public void A_xml_signing_key_that_is_too_short_stops_startup()
+    {
+        var exception = Assert.Throws<OptionsValidationException>(() =>
+            ValidateOnStart(TestConfiguration.WithConnection(("XmlSigning:PrivateKeyPem", TestConfiguration.NewRsaPrivateKeyPem(1024)))));
+
+        Assert.Contains("2048", exception.Message);
+    }
+
+    [Fact]
+    public void The_xml_signer_is_one_shared_instance()
+    {
+        using var provider = BuildProvider(TestConfiguration.WithConnection());
+
+        Assert.Same(
+            provider.GetRequiredService<TicketHub.Business.Signing.IXmlSignatureService>(),
+            provider.GetRequiredService<TicketHub.Business.Signing.IXmlSignatureService>());
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("Staging")]
@@ -285,6 +320,9 @@ public sealed class AppConfigurationTests : IDisposable
         // B8: secret gốc của client dịch vụ và danh sách client chỉ có ở Development; nơi khác lấy từ biến môi trường hoặc Vault.
         Assert.Null(configuration["ServiceAuth:ClientSecret"]);
         Assert.Empty(configuration.GetSection("ServiceClients:Clients").GetChildren());
+
+        // B12: khóa riêng ký XML cũng là secret: chỉ Development có khóa riêng cho máy học.
+        Assert.Null(configuration["XmlSigning:PrivateKeyPem"]);
 
         // B11: Vault tắt mặc định và token, SecretId không bao giờ nằm trong file dùng chung (chỉ Development mới có token của Vault dev).
         Assert.Equal(("False", string.Empty, string.Empty), (configuration["Vault:Enabled"], configuration["Vault:Token"], configuration["Vault:SecretId"]));
@@ -314,10 +352,30 @@ public sealed class AppConfigurationTests : IDisposable
             .AddInMemoryCollection(
             [
                 KeyValuePair.Create("ConnectionStrings:TicketHub", (string?)TestConfiguration.FakeSqlServerConnectionString),
-                KeyValuePair.Create("Jwt:SigningKey", (string?)TestConfiguration.FakeJwtSigningKey)
+                KeyValuePair.Create("Jwt:SigningKey", (string?)TestConfiguration.FakeJwtSigningKey),
+                KeyValuePair.Create("XmlSigning:PrivateKeyPem", (string?)TestConfiguration.FakeXmlSigningKeyPem)
             ])
             .Build();
 
         ValidateOnStart(configuration);
+    }
+
+    [Theory]
+    [InlineData("Staging")]
+    [InlineData("Production")]
+    public void Real_environments_refuse_to_start_until_the_xml_signing_key_is_supplied(string environment)
+    {
+        var withoutXmlKey = new ConfigurationBuilder()
+            .AddConfiguration(TestConfiguration.LoadApiSettings(environment))
+            .AddInMemoryCollection(
+            [
+                KeyValuePair.Create("ConnectionStrings:TicketHub", (string?)TestConfiguration.FakeSqlServerConnectionString),
+                KeyValuePair.Create("Jwt:SigningKey", (string?)TestConfiguration.FakeJwtSigningKey)
+            ])
+            .Build();
+
+        var failure = Assert.Throws<OptionsValidationException>(() => ValidateOnStart(withoutXmlKey));
+
+        Assert.Contains("XmlSigning:PrivateKeyPem", failure.Message);
     }
 }

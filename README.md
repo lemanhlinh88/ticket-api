@@ -1,6 +1,6 @@
 # ticket-api – Backend TicketHub (.NET 10)
 
-Dự án học theo kế hoạch "Kế hoạch học TicketHub". Hiện đang ở **bước B11**: API CRUD sự kiện lưu trong SQL Server qua EF Core, tách thành Command và Query bằng MediatR (Pipeline Behavior kiểm tra dữ liệu và ghi log), map dữ liệu bằng AutoMapper, quản lý danh sách hạng vé của từng sự kiện, có Swagger và versioning theo URL, bộ unit test phủ toàn bộ code có logic (đo bằng coverlet), cấu hình theo môi trường bằng Options pattern, một client webhook dùng IHttpClientFactory, và đăng ký, đăng nhập bằng BCrypt + JWT với ba vai trò (Khách, Ban tổ chức, Admin), đăng nhập bằng Google (OpenID Connect), client credentials cho dịch vụ gọi dịch vụ, và đăng nhập bằng tài khoản công ty qua LDAP (OpenLDAP trong Docker, hoặc miền Windows khi chạy trên Windows), mô tả sự kiện dạng HTML được lọc trước khi lưu để chặn XSS, và lấy secret (chuỗi kết nối, khóa ký JWT...) từ Vault thay vì file cấu hình.
+Dự án học theo kế hoạch "Kế hoạch học TicketHub". Hiện đang ở **bước B12**: API CRUD sự kiện lưu trong SQL Server qua EF Core, tách thành Command và Query bằng MediatR (Pipeline Behavior kiểm tra dữ liệu và ghi log), map dữ liệu bằng AutoMapper, quản lý danh sách hạng vé của từng sự kiện, có Swagger và versioning theo URL, bộ unit test phủ toàn bộ code có logic (đo bằng coverlet), cấu hình theo môi trường bằng Options pattern, một client webhook dùng IHttpClientFactory, và đăng ký, đăng nhập bằng BCrypt + JWT với ba vai trò (Khách, Ban tổ chức, Admin), đăng nhập bằng Google (OpenID Connect), client credentials cho dịch vụ gọi dịch vụ, và đăng nhập bằng tài khoản công ty qua LDAP (OpenLDAP trong Docker, hoặc miền Windows khi chạy trên Windows), mô tả sự kiện dạng HTML được lọc trước khi lưu để chặn XSS, lấy secret (chuỗi kết nối, khóa ký JWT...) từ Vault thay vì file cấu hình, và xuất tập tin cấu hình vé ký số XML để bên khác kiểm tra.
 
 ## Chạy
 
@@ -340,7 +340,7 @@ Chuỗi kết nối và khóa ký JWT là secret: nằm trong file cấu hình t
 - Các tầng khác (Data, Business, xác thực) không biết gì về Vault: chúng vẫn đọc `ConnectionStrings:TicketHub`, `Jwt:SigningKey`... qua `IConfiguration` và Options như trước.
 
 ### Khóa được phép
-Chỉ bốn khóa: `ConnectionStrings:TicketHub`, `Jwt:SigningKey`, `Ldap:BindPassword`, `ServiceAuth:ClientSecret` (danh sách ở `VaultSecretKeys`). Secret trong Vault có khóa khác (gõ sai như `Jwt:SigninKey`, hay ai đó cố ghi đè một cấu hình không phải secret như `Swagger:Enabled`) thì **API không khởi động** và nêu đúng khóa sai, thay vì lặng lẽ bỏ qua. Viết `Jwt__SigningKey` (kiểu biến môi trường) cũng được và được chuẩn hóa thành `Jwt:SigningKey`; viết cùng một khóa theo cả hai kiểu thì dừng vì không biết nên lấy cái nào. Giá trị rỗng cũng bị từ chối.
+Chỉ năm khóa: `ConnectionStrings:TicketHub`, `Jwt:SigningKey`, `Ldap:BindPassword`, `ServiceAuth:ClientSecret`, `XmlSigning:PrivateKeyPem` (B12; danh sách ở `VaultSecretKeys`). Secret trong Vault có khóa khác (gõ sai như `Jwt:SigninKey`, hay ai đó cố ghi đè một cấu hình không phải secret như `Swagger:Enabled`) thì **API không khởi động** và nêu đúng khóa sai, thay vì lặng lẽ bỏ qua. Viết `Jwt__SigningKey` (kiểu biến môi trường) cũng được và được chuẩn hóa thành `Jwt:SigningKey`; viết cùng một khóa theo cả hai kiểu thì dừng vì không biết nên lấy cái nào. Giá trị rỗng cũng bị từ chối.
 
 ### Cấu hình (mục `Vault`)
 | Khóa | Ý nghĩa |
@@ -363,7 +363,7 @@ $env:Vault__Enabled = 'true'
 dotnet run --project src/TicketHub.API
 ```
 - `docker-compose.yml` chạy Vault ở **chế độ dev**: lưu trong bộ nhớ (dừng container là mất hết, nạp lại bằng `vault-seed.ps1`), tự mở khóa, kho KV v2 gắn sẵn ở `secret`. Token gốc dev nằm trong `docker-compose.yml` và `appsettings.Development.json`; chỉ dùng cho máy học.
-- `scripts/vault-seed.ps1` đọc bốn giá trị đang có trong `appsettings.Development.json` rồi ghi lên Vault (không in giá trị ra màn hình). Muốn thấy rõ API lấy từ Vault: đổi một khóa trên Vault cho khác file, ví dụ `docker exec -e VAULT_ADDR=http://127.0.0.1:8200 -e VAULT_TOKEN=<token dev> <container> vault kv patch -mount=secret tickethub "Jwt:SigningKey=<khóa mới>"`, khởi động lại API, đăng nhập: token mới ký bằng khóa trên Vault. Giao diện Vault ở http://localhost:8200 (đăng nhập bằng token dev).
+- `scripts/vault-seed.ps1` đọc năm giá trị đang có trong `appsettings.Development.json` rồi ghi lên Vault (không in giá trị ra màn hình). Muốn thấy rõ API lấy từ Vault: đổi một khóa trên Vault cho khác file, ví dụ `docker exec -e VAULT_ADDR=http://127.0.0.1:8200 -e VAULT_TOKEN=<token dev> <container> vault kv patch -mount=secret tickethub "Jwt:SigningKey=<khóa mới>"`, khởi động lại API, đăng nhập: token mới ký bằng khóa trên Vault. Giao diện Vault ở http://localhost:8200 (đăng nhập bằng token dev).
 - Development vẫn chạy được **không cần Vault** (mặc định tắt, dùng các giá trị mẫu trong `appsettings.Development.json`), nên máy nào không bật Docker vẫn chạy API bình thường.
 
 ### Giới hạn đã biết (chưa làm trong B11)
@@ -372,9 +372,48 @@ dotnet run --project src/TicketHub.API
 - **Chưa dùng secret động của Vault** (ví dụ cấp tài khoản SQL Server tạm thời cho mỗi lần chạy) và chưa có cơ chế gia hạn token.
 - **Cấu hình trong file vẫn còn mật khẩu mẫu ở Development** (`sa`, khóa JWT dev...): đó là giá trị cho máy học, và các file Staging/Production không có secret nào (có test canh chuyện này).
 - Test chạy VaultSharp thật với một Vault **giả** nói đúng giao thức (đọc KV v2, đăng nhập AppRole); chưa có test tự động với Vault thật. Việc đó mình thử tay với Vault trong Docker.
+## Ký số XML (B12)
+
+Một tập tin cấu hình vé cho sự kiện (tên, thời gian, địa điểm, các hạng vé với giá và số lượng) là thứ hệ thống khác sẽ tin để soát vé hay bán vé. Nếu ai đó sửa giá trong tập tin trước khi đưa cho bên nhận thì sao? Ký số trả lời câu đó: TicketHub ký bằng khóa riêng RSA, bên nhận kiểm tra bằng khóa công khai; sửa **bất kỳ** ký tự nào là chữ ký sai. Dùng chuẩn XML-DSig qua `System.Security.Cryptography.Xml` 10.0.16.
+
+### Ba endpoint (`/api/v1/ticket-configs`)
+| Endpoint | Ai gọi được | Làm gì |
+| --- | --- | --- |
+| `GET events/{eventId}` | Ban tổ chức, Admin | Trả XML (`application/xml`) cấu hình vé của sự kiện, đã ký. Không có sự kiện thì 404. |
+| `POST verify` | Mọi người đã đăng nhập, kể cả tài khoản dịch vụ | Thân JSON `{ "xml": "..." }`. Luôn trả 200 kèm `isValid`, `status`, `message`; khi hợp lệ có thêm `eventId`, `eventName`, `issuedAt`. Thiếu `xml` thì 400. |
+| `GET public-key` | Ai cũng được | `keyId`, `algorithm` (`RSA-SHA256`) và khóa công khai dạng PEM, để bên ngoài tự kiểm tra không cần gọi API. |
+
+Ví dụ tài liệu (đã rút gọn giá trị chữ ký): phần tử gốc `ticketConfig` (không gian tên `urn:tickethub:ticket-config:1`) chứa `event` với `name`, `startsAt`, `venue`, `ticketTypes`, rồi phần tử `Signature` ngay dưới gốc.
+
+### Dạng chữ ký và cách kiểm tra
+- **Dạng ký (chỉ một):** chữ ký bọc ngoài, phủ cả tài liệu (`Reference URI=""` kèm phép biến đổi enveloped), chuẩn hóa C14N 1.0, băm SHA-256, ký RSA-SHA256, khóa tối thiểu 2048 bit. Phần tử `KeyName` chứa `keyId` (16 ký tự đầu của SHA-256 khóa công khai) chỉ để biết bản nào ký bằng khóa nào.
+- **Kiểm tra chỉ chấp nhận đúng dạng đó.** Thư viện ký rất linh hoạt (nhiều thuật toán, nhiều kiểu tham chiếu), và chính sự linh hoạt là nơi tấn công, nên `Verify` từ chối mọi thứ khác. Mỗi chỗ đều có test:
+  - **Khóa của máy chủ, không phải khóa trong tài liệu:** kẻ tấn công tự ký bằng khóa của hắn rồi đính kèm khóa đó vào `KeyInfo`. Hàm kiểm tra không tham số của thư viện sẽ tin khóa đính kèm và cho qua (có test chứng minh), nên máy chủ luôn dùng khóa công khai của chính nó.
+  - **Chống "signature wrapping":** đúng một chữ ký, nằm ngay dưới phần tử gốc, và một tham chiếu phủ cả tài liệu. Chữ ký chỉ phủ một phần tử con (`#id`) bị từ chối vì phần còn lại sửa tùy ý mà chữ ký vẫn đúng.
+  - **Thuật toán yếu hoặc lạ bị từ chối:** SHA-1, chuẩn hóa loại trừ (exclusive) hay có chú thích, thiếu phép biến đổi enveloped, thêm phép biến đổi XPath (có thể giấu một phần tài liệu khỏi chữ ký).
+  - **DOCTYPE bị cấm hoàn toàn** (`DtdProcessing.Prohibit`, không resolver): chặn XXE (đọc tệp, gọi mạng qua thực thể ngoài) và "billion laughs" (thực thể lồng nhau làm tràn bộ nhớ).
+  - **Giới hạn kích thước** (`XmlSigning:MaxDocumentBytes`, mặc định 256 KB, đếm theo byte UTF-8) kiểm trước khi đọc; action còn giới hạn thân request 1 MiB.
+  - **Chỉ đọc dữ liệu từ tài liệu đã kiểm tra:** `isValid = true` mới có `eventId` và `eventName`; kết quả sai không trả lại nội dung nào.
+- **Nhạy với khoảng trắng:** chữ ký phủ cả khoảng trắng giữa các thẻ, nên tập tin đã ký mà bị in đẹp (thụt dòng lại) thì chữ ký sai. Ngược lại, ghi lại bằng cách khác nhưng cùng nội dung chuẩn hóa (đổi tiền tố không gian tên, thứ tự thuộc tính) vẫn đúng.
+- **Chữ ký chứng minh "do TicketHub cấp và chưa sửa", không chứng minh "còn đúng với dữ liệu hiện tại":** sự kiện đổi giá sau đó thì bản cũ vẫn có chữ ký hợp lệ; `issuedAt` cho biết nó cấp lúc nào.
+
+### Khóa ký (mục `XmlSigning`)
+| Khóa | Ý nghĩa |
+| --- | --- |
+| `PrivateKeyPem` | Khóa riêng RSA, PEM (`PRIVATE KEY` hoặc `RSA PRIVATE KEY`), không mã hóa bằng mật khẩu. **Bắt buộc ở mọi môi trường**, và API không khởi động nếu thiếu, không đọc được, chỉ là khóa công khai hoặc ngắn hơn 2048 bit. Thông báo lỗi không bao giờ chứa nội dung khóa. |
+| `MaxDocumentBytes` | Giới hạn kích thước tài liệu cần kiểm tra (1024 đến 4194304, mặc định 262144). |
+
+Development có sẵn một khóa riêng cho máy học trong `appsettings.Development.json` (như khóa ký JWT, không dùng ở nơi khác). Staging và Production phải đặt biến `XmlSigning__PrivateKeyPem` hoặc nạp từ Vault (khóa `XmlSigning:PrivateKeyPem` nằm trong danh sách được phép của B11, và `scripts/vault-seed.ps1` nạp luôn khóa này). Tạo khóa mới: `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048`, hoặc trong PowerShell `[Security.Cryptography.RSA]::Create(2048).ExportPkcs8PrivateKeyPem()`.
+
+### Giới hạn đã biết (chưa làm trong B12)
+- **Chưa xoay khóa:** đổi khóa thì mọi tập tin đã ký bằng khóa cũ kiểm tra thành sai. `keyId` đã có trong chữ ký để sau này cho phép nhiều khóa cùng lúc, nhưng hiện chỉ có một.
+- **Chưa có chứng chỉ X.509 hay chuỗi tin cậy:** bên nhận phải tự có khóa công khai từ nơi tin được (endpoint `public-key` trả qua cùng API, nên nếu cần chống kẻ đứng giữa thì phải lấy qua kênh khác).
+- **Chưa chống phát lại:** cùng một tập tin hợp lệ dùng lại được mãi; chưa có hạn dùng hay số lần dùng.
+- **Chưa giới hạn tần suất** gọi `verify` và xuất bản (như các endpoint khác, xem phần chưa làm của B7).
+- **Gói `System.Security.Permissions` không dùng:** kế hoạch ghi kèm gói này, nhưng trong .NET hiện đại nó chỉ còn các kiểu rỗng cho tương thích mã cũ (mô hình phân quyền mã nguồn CAS đã bị bỏ), không có gì để gọi. Không thêm để khỏi có một phụ thuộc không dùng.
 ## Bước tiếp theo
 
-B12: ký và kiểm tra chữ ký XML (System.Security.Permissions, Cryptography.Xml).
+B13: upload poster lên MinIO bằng presigned URL (Minio, MimeMapping).
 
 ## Kế hoạch học
 
