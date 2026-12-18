@@ -14,6 +14,10 @@ public class EventConfiguration : IEntityTypeConfiguration<Event>
         builder.HasKey(e => e.Id);
 
         builder.Property(e => e.Name).IsRequired().HasMaxLength(NameMaxLength);
+
+        // nvarchar(max): mô tả là HTML nên dài tùy ý. Giới hạn độ dài đặt ở tầng Business (EventRules), trước khi lọc.
+        builder.Property(e => e.Description).IsRequired();
+
         builder.Property(e => e.StartsAt).HasColumnType("datetime2");
 
         // Danh sách luôn sắp theo thời gian bắt đầu nên đánh chỉ mục cột này.

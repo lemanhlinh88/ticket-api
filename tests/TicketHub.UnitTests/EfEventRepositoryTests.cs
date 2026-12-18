@@ -62,6 +62,51 @@ public sealed class EfEventRepositoryTests : IDisposable
         return await query(new EfEventRepository(context));
     }
 
+    // ---- Mô tả (B10) ----
+
+    [Fact]
+    public async Task The_description_is_saved_and_read_back()
+    {
+        var concert = Concert();
+        concert.Event.Description = "<p>Mô tả <strong>đậm</strong></p>";
+        await SeedAsync(concert);
+
+        var found = await QueryAsync(r => r.GetByIdAsync(concert.Event.Id));
+
+        Assert.Equal("<p>Mô tả <strong>đậm</strong></p>", found?.Event.Description);
+    }
+
+    [Fact]
+    public async Task Update_changes_the_description()
+    {
+        var concert = Concert();
+        concert.Event.Description = "<p>Cũ</p>";
+        await SeedAsync(concert);
+
+        var changed = Concert();
+        changed.Event.Id = concert.Event.Id;
+        changed.Event.Description = "<p>Mới</p>";
+        await using (var context = NewContext())
+        {
+            await new EfEventRepository(context).UpdateAsync(changed);
+        }
+
+        var found = await QueryAsync(r => r.GetByIdAsync(concert.Event.Id));
+
+        Assert.Equal("<p>Mới</p>", found?.Event.Description);
+    }
+
+    [Fact]
+    public async Task An_event_added_without_a_description_has_an_empty_one()
+    {
+        var concert = Concert();
+        await SeedAsync(concert);
+
+        var found = await QueryAsync(r => r.GetByIdAsync(concert.Event.Id));
+
+        Assert.Equal(string.Empty, found?.Event.Description);
+    }
+
     // ---- Thêm và đọc ----
 
     [Fact]

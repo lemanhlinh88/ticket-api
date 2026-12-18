@@ -212,6 +212,76 @@ public class EventCommandAndQueryHandlersTests
         _notifier.Verify(n => n.EventCreatedAsync(It.IsAny<EventDto>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    // ---- Mô tả HTML được lọc trước khi lưu (B10) ----
+
+    private const string DirtyDescription = "<p>Chào <strong>bạn</strong></p><script>alert(1)</script><img src=x onerror=alert(2)>";
+    private const string CleanDescription = "<p>Chào <strong>bạn</strong></p><img src=\"x\">";
+
+    [Fact]
+    public async Task CreateEvent_saves_the_description_after_sanitizing_it()
+    {
+        var (saved, dto) = await CreateAsync(Create("Đêm nhạc", new DateTime(2027, 1, 15), "Nhà hát Lớn", 1, description: DirtyDescription));
+
+        Assert.Equal((CleanDescription, CleanDescription), (saved.Event.Description, dto.Description));
+    }
+
+    [Fact]
+    public async Task CreateEvent_without_a_description_saves_an_empty_one()
+    {
+        var (saved, _) = await CreateAsync(Create("Đêm nhạc", new DateTime(2027, 1, 15), "Nhà hát Lớn", 1));
+
+        Assert.Equal(string.Empty, saved.Event.Description);
+    }
+
+    [Fact]
+    public async Task CreateEvent_tells_the_notifier_only_the_sanitized_description()
+    {
+        await CreateAsync(Create("Đêm nhạc", new DateTime(2027, 1, 15), "Nhà hát Lớn", 1, description: DirtyDescription));
+
+        _notifier.Verify(n => n.EventCreatedAsync(It.Is<EventDto>(e => e.Description == CleanDescription), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task UpdateEvent_replaces_the_description_with_the_sanitized_one()
+    {
+        StoredEvent.Event.Description = "<p>Cũ</p>";
+
+        await UpdateAsync(StoredEvent.Event.Id, Update(StoredEvent.Event.Id, "Đêm nhạc", new DateTime(2027, 1, 15), "Nhà hát Lớn", 1, description: DirtyDescription), StoredEvent);
+
+        _repository.Verify(r => r.UpdateAsync(It.Is<EventDetails>(e => e.Event.Description == CleanDescription), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task UpdateEvent_without_a_description_keeps_the_current_one()
+    {
+        StoredEvent.Event.Description = "<p>Giữ nguyên</p>";
+
+        await UpdateAsync(StoredEvent.Event.Id, Update(StoredEvent.Event.Id, "Đêm nhạc", new DateTime(2027, 1, 15), "Nhà hát Lớn", 1), StoredEvent);
+
+        _repository.Verify(r => r.UpdateAsync(It.Is<EventDetails>(e => e.Event.Description == "<p>Giữ nguyên</p>"), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task UpdateEvent_with_an_empty_description_clears_it()
+    {
+        StoredEvent.Event.Description = "<p>Sẽ bị xóa</p>";
+
+        await UpdateAsync(StoredEvent.Event.Id, Update(StoredEvent.Event.Id, "Đêm nhạc", new DateTime(2027, 1, 15), "Nhà hát Lớn", 1, description: string.Empty), StoredEvent);
+
+        _repository.Verify(r => r.UpdateAsync(It.Is<EventDetails>(e => e.Event.Description == string.Empty), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task GetEventById_returns_the_stored_description()
+    {
+        StoredEvent.Event.Description = "<p>Mô tả</p>";
+        _repository.Setup(r => r.GetByIdAsync(StoredEvent.Event.Id, It.IsAny<CancellationToken>())).ReturnsAsync(StoredEvent);
+
+        var dto = await new GetEventByIdQuery.Handler(_repository.Object, Mapper).Handle(new GetEventByIdQuery(StoredEvent.Event.Id), CancellationToken.None);
+
+        Assert.Equal("<p>Mô tả</p>", dto?.Description);
+    }
+
     // ---- UpdateEventCommand.Handler ----
 
     private async Task<bool> UpdateAsync(Guid id, UpdateEventCommand command, EventDetails? stored)

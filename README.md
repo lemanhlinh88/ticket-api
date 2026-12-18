@@ -1,6 +1,6 @@
 # ticket-api – Backend TicketHub (.NET 10)
 
-Dự án học theo kế hoạch "Kế hoạch học TicketHub". Hiện đang ở **bước B9**: API CRUD sự kiện lưu trong SQL Server qua EF Core, tách thành Command và Query bằng MediatR (Pipeline Behavior kiểm tra dữ liệu và ghi log), map dữ liệu bằng AutoMapper, quản lý danh sách hạng vé của từng sự kiện, có Swagger và versioning theo URL, bộ unit test phủ toàn bộ code có logic (đo bằng coverlet), cấu hình theo môi trường bằng Options pattern, một client webhook dùng IHttpClientFactory, và đăng ký, đăng nhập bằng BCrypt + JWT với ba vai trò (Khách, Ban tổ chức, Admin), đăng nhập bằng Google (OpenID Connect), client credentials cho dịch vụ gọi dịch vụ, và đăng nhập bằng tài khoản công ty qua LDAP (OpenLDAP trong Docker, hoặc miền Windows khi chạy trên Windows).
+Dự án học theo kế hoạch "Kế hoạch học TicketHub". Hiện đang ở **bước B10**: API CRUD sự kiện lưu trong SQL Server qua EF Core, tách thành Command và Query bằng MediatR (Pipeline Behavior kiểm tra dữ liệu và ghi log), map dữ liệu bằng AutoMapper, quản lý danh sách hạng vé của từng sự kiện, có Swagger và versioning theo URL, bộ unit test phủ toàn bộ code có logic (đo bằng coverlet), cấu hình theo môi trường bằng Options pattern, một client webhook dùng IHttpClientFactory, và đăng ký, đăng nhập bằng BCrypt + JWT với ba vai trò (Khách, Ban tổ chức, Admin), đăng nhập bằng Google (OpenID Connect), client credentials cho dịch vụ gọi dịch vụ, và đăng nhập bằng tài khoản công ty qua LDAP (OpenLDAP trong Docker, hoặc miền Windows khi chạy trên Windows), và mô tả sự kiện dạng HTML được lọc trước khi lưu để chặn XSS.
 
 ## Chạy
 
@@ -298,9 +298,41 @@ dotnet run --project src/TicketHub.API
 - Thời gian trả lời giữa "không có người dùng" và "sai mật khẩu" có thể khác nhau chút ít (bước bind thứ hai chỉ chạy khi có người dùng), nên về lý thuyết đoán được tên đăng nhập nào tồn tại.
 - Chưa kiểm tự động với TLS thật (test chỉ kiểm: máy chủ từ chối StartTLS thì không gửi mật khẩu đi, và bắt tay LDAPS thất bại thì báo lỗi thư mục). Chưa thử nhánh `WindowsDomain` trên miền thật.
 - Khóa bind của tài khoản dịch vụ ở Development là mật khẩu học tập; nơi khác phải dùng biến môi trường hoặc kho bí mật.
+## Mô tả sự kiện dạng HTML và lọc XSS (B10)
+
+Sự kiện có thêm trường `description`: HTML do Ban tổ chức nhập (sau này từ trình soạn thảo rich text ở F17) rồi hiển thị cho mọi khách. Nếu lưu nguyên văn thì một đoạn `<script>` hay `<img onerror=...>` trong mô tả sẽ chạy trên trình duyệt của **mọi người xem trang** (XSS lưu trữ). Vì vậy server lọc HTML **trước khi lưu**.
+
+### Cách hoạt động
+- `POST` và `PUT /api/v1/events` nhận `description` (HTML). Server lọc bằng **HtmlSanitizer** (`EventDescriptionSanitizer`) rồi mới lưu; thứ được lưu, thứ trả về trong phản hồi, và thứ gửi qua webhook đều là bản đã lọc. Cái bạn gửi lên và cái nhận lại có thể khác nhau.
+- `description`: bỏ trống (`null`) thì không đụng tới (tạo thì để trống, **sửa thì giữ mô tả hiện có**, nên client cũ không biết trường này không làm mất mô tả); chuỗi rỗng `""` thì xóa mô tả.
+- Bản chưa lọc **không bao giờ nằm trong bộ nhớ của `EventDetails`**: bước lọc là `SanitizeDescriptionAction`, chạy trong cấu hình AutoMapper, nên mọi đường tạo và sửa đều đi qua, không thể quên. Đăng ký dịch vụ này trong DI là bắt buộc (có test chạy qua MediatR thật canh chuyện này).
+- Độ dài tối đa 20.000 ký tự **trước khi lọc** (vượt thì 400, lỗi ở trường `Description`), để chặn request quá lớn trước khi tốn công lọc. Cột trong database là `nvarchar(max)`.
+
+### Cái gì được giữ, cái gì bị bỏ (danh sách trắng)
+| Giữ | Bỏ |
+| --- | --- |
+| Thẻ định dạng: `p br hr h2 h3 h4 strong b em i u s sub sup code pre blockquote ul ol li a img figure figcaption table thead tbody tr th td div span` | Mọi thẻ khác (`script style iframe object embed form input button link meta base svg math template noscript...`), **cùng nội dung bên trong** |
+| Thuộc tính `href src alt title width height colspan rowspan` | Mọi thuộc tính khác: `on*` (onclick, onerror...), `style`, `class`, `id`, `data-*`, `target`... |
+| Giao thức `http`, `https`, `mailto` và đường dẫn tương đối | `javascript:`, `vbscript:`, `data:` (kể cả khi viết hoa, chèn tab hay mã hóa ký tự) |
+
+- Liên kết có `href` luôn được gắn `rel="noopener noreferrer"` (trang mở ra không điều khiển được trang này qua `window.opener`, và không nhận `Referer`). Thuộc tính `target` bị bỏ.
+- Dùng **danh sách trắng** chứ không phải danh sách đen: không ai liệt kê hết được cách chạy mã trong HTML, còn thứ không có trong danh sách thì mặc định bị bỏ.
+- Thẻ lạ bị bỏ **cả nội dung**, nên chữ trong `<script>` không sót lại thành văn bản. Vì thế mới cho phép `div` và `span` (vô hại khi không còn thuộc tính) để văn bản dán từ Word hay trang web không mất chữ.
+- Lọc xong lọc lại cho kết quả y hệt (idempotent): có test cho cả payload tấn công lẫn nội dung hợp lệ.
+- Mỗi lần lọc dựng một bộ lọc mới (không chia sẻ thể hiện giữa các luồng, vì HtmlSanitizer cho phép đổi cấu hình khi đang dùng). Tạo hoặc sửa sự kiện ít xảy ra nên chi phí không đáng kể.
+
+### Phiên bản thư viện khác với kế hoạch
+Kế hoạch ghi `HtmlSanitizer 9.0.892`, nhưng bản đó có **lỗ hổng mức cao đã công bố** (GHSA-464h-4j8h-q5mf) và kéo theo `AngleSharp 0.17.1` cũng có lỗ hổng. Dùng thư viện lọc XSS mà có lỗ hổng thì mất ý nghĩa của bước này, nên mình dùng **9.2.1039** (cùng phiên bản chính, cùng API; `dotnet list package --vulnerable` không báo gì). Không nhảy lên 11.x vì đó là bản chính mới.
+
+### Giới hạn đã biết
+- **Chỉ lọc khi ghi, không lọc khi đọc.** Dữ liệu ghi thẳng vào database mà bỏ qua API (SQL, import, công cụ khác) không qua bộ lọc. Dữ liệu cũ trước B10 có `Description` rỗng nên không có gì để lọc. Muốn phòng thủ nhiều lớp thì client vẫn nên hiển thị bằng cơ chế an toàn của framework (Angular tự lọc khi gắn `[innerHTML]`) và đặt `Content-Security-Policy`.
+- **Ảnh từ máy chủ khác được phép** (`https://...`): đây là cách chèn ảnh bình thường nhưng cũng cho phép ảnh theo dõi từ bên thứ ba. Khi có tải ảnh lên máy chủ (B13, F17) nên giới hạn về ảnh của chính TicketHub.
+- **Không có `style` và `class`** nên căn lề, màu chữ và kích cỡ từ trình soạn thảo sẽ bị bỏ; nếu F17 cần thì phải thêm có chọn lọc (ví dụ chỉ vài lớp CSS cụ thể).
+- Danh sách sự kiện (`GET /events`) trả luôn `description` của từng sự kiện; nếu mô tả dài và danh sách lớn thì nên tách riêng sau này.
+- Dữ liệu mẫu của Development chỉ có mô tả cho sự kiện nạp lần đầu: database đã có sự kiện từ trước thì mô tả vẫn rỗng cho tới khi xóa dữ liệu rồi nạp lại.
 ## Bước tiếp theo
 
-B10: lọc HTML mô tả sự kiện trước khi lưu bằng HtmlSanitizer (phòng chống XSS).
+B11: chuyển chuỗi kết nối và khóa JWT vào Vault (VaultSharp).
 
 ## Kế hoạch học
 

@@ -34,6 +34,18 @@ public class EventRulesTests
     }
 
     [Fact]
+    public void Description_longer_than_the_limit_is_rejected()
+    {
+        Assert.Equal(["Description"], FieldsWithErrors(EventTestData.Create("Đêm nhạc", SomeDay, "Nhà hát Lớn", 1, description: new string('a', 20_001))));
+    }
+
+    [Fact]
+    public void Description_exactly_at_the_limit_is_accepted()
+    {
+        Assert.Empty(FieldsWithErrors(EventTestData.Create("Đêm nhạc", SomeDay, "Nhà hát Lớn", 1, description: new string('a', 20_000))));
+    }
+
+    [Fact]
     public void Name_exactly_at_the_limit_is_accepted()
     {
         Assert.Empty(FieldsWithErrors(EventTestData.Create(new string('a', 200), SomeDay, "Nhà hát Lớn", 1)));

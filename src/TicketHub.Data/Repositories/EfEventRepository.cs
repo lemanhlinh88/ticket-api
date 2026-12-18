@@ -79,6 +79,7 @@ public class EfEventRepository(TicketHubDbContext context) : IEventRepository
         Venue venue = await FindOrCreateVenueAsync(item.Venue.Name, cancellationToken);
 
         existing.Name = item.Event.Name;
+        existing.Description = item.Event.Description;
         existing.StartsAt = item.Event.StartsAt;
         existing.VenueId = venue.Id;
 
