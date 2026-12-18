@@ -13,6 +13,9 @@ public interface IUserRepository
     /// <summary>Tìm theo mã định danh Google (claim "sub"). Không có thì trả null.</summary>
     Task<User?> FindByGoogleSubjectAsync(string googleSubject, CancellationToken cancellationToken = default);
 
+    /// <summary>Tìm theo mã định danh trong thư mục công ty. Không có thì trả null.</summary>
+    Task<User?> FindByLdapIdAsync(string ldapId, CancellationToken cancellationToken = default);
+
     /// <summary>
     /// Thêm tài khoản mới. Trả false khi email đã có người dùng, kể cả khi hai request cùng đăng ký một email cùng lúc
     /// (chỉ mục duy nhất của database chặn một trong hai, repository đổi lỗi đó thành false).

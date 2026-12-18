@@ -78,7 +78,7 @@ public class GoogleLoginCommand(GoogleLoginModel model) : IRequest<GoogleLoginRe
             {
                 Id = Guid.NewGuid(),
                 Email = email,
-                DisplayName = ChooseDisplayName(identity.Name, email),
+                DisplayName = AuthRules.ChooseDisplayName(identity.Name, email),
                 PasswordHash = null,
                 GoogleSubject = identity.Subject,
                 Role = UserRole.Customer,
@@ -93,13 +93,6 @@ public class GoogleLoginCommand(GoogleLoginModel model) : IRequest<GoogleLoginRe
             // Thêm thất bại vì trùng email. Nếu hai lần đăng nhập đầu tiên của cùng một người đến cùng lúc thì request kia đã tạo xong:
             // tìm lại theo "sub" để cả hai cùng thành công.
             return await repository.FindByGoogleSubjectAsync(identity.Subject, cancellationToken);
-        }
-
-        private static string ChooseDisplayName(string? name, string email)
-        {
-            string displayName = string.IsNullOrWhiteSpace(name) ? email[..email.IndexOf('@')] : name.Trim();
-
-            return displayName.Length > UserConfiguration.DisplayNameMaxLength ? displayName[..UserConfiguration.DisplayNameMaxLength] : displayName;
         }
 
         private static GoogleLoginResult Failure(GoogleLoginStatus status) => new() { Status = status };

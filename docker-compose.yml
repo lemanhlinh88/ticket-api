@@ -9,6 +9,24 @@ services:
     ports:
       - "1433:1433"
 
+  # B9: OpenLDAP làm thư mục tài khoản công ty (chỉ dùng cho máy học).
+  # Gốc cây dc=tickethub,dc=local, dữ liệu mẫu ở docker/ldap/bootstrap.ldif. Cổng 1389 trên máy để khỏi đụng cổng 389.
+  # Tài khoản chỉ đọc cn=reader,dc=tickethub,dc=local dùng để TicketHub tìm người dùng. Xem lại bằng: docker exec <tên container> ldapsearch -x -H ldap://localhost -D "cn=reader,dc=tickethub,dc=local" -w <mật khẩu reader> -b dc=tickethub,dc=local
+  openldap:
+    image: osixia/openldap:1.5.0
+    command: --copy-service
+    environment:
+      LDAP_ORGANISATION: "TicketHub"
+      LDAP_DOMAIN: "tickethub.local"
+      LDAP_ADMIN_PASSWORD: "Ldap-Admin-Hoc-1"       # chỉ dùng cho máy học
+      LDAP_READONLY_USER: "true"
+      LDAP_READONLY_USER_USERNAME: "reader"
+      LDAP_READONLY_USER_PASSWORD: "Ldap-Reader-Hoc-1"   # chỉ dùng cho máy học
+    volumes:
+      - ./docker/ldap/bootstrap.ldif:/container/service/slapd/assets/config/bootstrap/ldif/custom/50-tickethub.ldif:ro
+    ports:
+      - "1389:389"
+
   # B22: Redis
   # redis:
   #   image: redis:7

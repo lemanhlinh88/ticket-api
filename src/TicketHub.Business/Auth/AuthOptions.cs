@@ -245,3 +245,144 @@ public class ServiceAuthOptions : IValidatableObject
         }
     }
 }
+
+public enum LdapProvider
+{
+    /// <summary>LDAP chuẩn bằng Novell.Directory.Ldap: chạy trên Linux, macOS lẫn Windows; dùng được với OpenLDAP và cả Active Directory.</summary>
+    Ldap,
+
+    /// <summary>Active Directory bằng System.DirectoryServices.AccountManagement: chỉ chạy trên Windows (máy trong miền).</summary>
+    WindowsDomain
+}
+
+public enum LdapSecurity
+{
+    /// <summary>Không mã hóa: mật khẩu đi qua mạng dạng chữ thường. Chỉ cho phép khi máy chủ LDAP nằm ngay trên máy này.</summary>
+    None,
+
+    /// <summary>LDAPS: mã hóa ngay từ lúc kết nối (thường cổng 636).</summary>
+    Ssl,
+
+    /// <summary>Kết nối thường (thường cổng 389) rồi nâng lên mã hóa bằng lệnh StartTLS trước khi gửi bất kỳ mật khẩu nào.</summary>
+    StartTls
+}
+
+/// <summary>
+/// Đăng nhập bằng tài khoản công ty qua LDAP (mục "Ldap"). Tắt mặc định. Mật khẩu của tài khoản tra cứu (<see cref="BindPassword"/>) là bí mật:
+/// chỉ Development có giá trị cho máy học, môi trường khác đặt biến <c>Ldap__BindPassword</c> (B11 chuyển sang Vault).
+/// </summary>
+[UsedImplicitly(ImplicitUseKindFlags.Assign)]
+public class LdapOptions : IValidatableObject
+{
+    public const string SectionName = "Ldap";
+
+    public bool Enabled { get; set; }
+
+    public LdapProvider Provider { get; set; } = LdapProvider.Ldap;
+
+    /// <summary>Máy chủ LDAP (provider Ldap), hoặc tên miền Active Directory như corp.example.com (provider WindowsDomain).</summary>
+    public string Host { get; set; } = string.Empty;
+
+    [Range(1, 65535, ErrorMessage = "Ldap:Port phải từ 1 đến 65535.")]
+    public int Port { get; set; } = 389;
+
+    /// <summary>Mặc định StartTLS: an toàn trước, ai muốn tắt mã hóa phải ghi rõ (và chỉ được làm với máy chủ cục bộ).</summary>
+    public LdapSecurity Security { get; set; } = LdapSecurity.StartTls;
+
+    /// <summary>Thời gian tối đa cho MỘT lần đăng nhập (kết nối, tìm người dùng, kiểm tra mật khẩu, tra nhóm), tính bằng giây. Máy chủ thư mục treo không được làm treo luôn API.</summary>
+    [Range(1, 60, ErrorMessage = "Ldap:TimeoutSeconds phải từ 1 đến 60 giây.")]
+    public int TimeoutSeconds { get; set; } = 5;
+
+    /// <summary>
+    /// Tài khoản chỉ đọc dùng để tìm người dùng. Để trống nếu thư mục cho tìm kiếm ẩn danh. Không dùng tài khoản quản trị thư mục vào việc này.
+    /// </summary>
+    public string BindDn { get; set; } = string.Empty;
+
+    public string BindPassword { get; set; } = string.Empty;
+
+    /// <summary>Nơi tìm người dùng (tìm trong cả cây con), ví dụ ou=people,dc=congty,dc=vn.</summary>
+    public string UserSearchBase { get; set; } = string.Empty;
+
+    /// <summary>Bộ lọc tìm người dùng; {0} được thay bằng tên đăng nhập đã thoát ký tự đặc biệt (chống LDAP injection).</summary>
+    public string UserFilter { get; set; } = "(uid={0})";
+
+    /// <summary>Thuộc tính mang mã định danh ổn định của người dùng. entryUUID của OpenLDAP; Active Directory dùng objectGUID.</summary>
+    public string ExternalIdAttribute { get; set; } = "entryUUID";
+
+    public string EmailAttribute { get; set; } = "mail";
+    public string DisplayNameAttribute { get; set; } = "displayName";
+
+    /// <summary>Thành viên nhóm này đăng nhập với vai trò Ban tổ chức. Ai không thuộc nhóm nào thì không được đăng nhập.</summary>
+    public string OrganizerGroupDn { get; set; } = string.Empty;
+
+    /// <summary>Thành viên nhóm này đăng nhập với vai trò Admin (ưu tiên hơn nhóm Ban tổ chức).</summary>
+    public string AdminGroupDn { get; set; } = string.Empty;
+
+    /// <summary>Thuộc tính của nhóm chứa DN thành viên (groupOfNames dùng "member").</summary>
+    public string GroupMemberAttribute { get; set; } = "member";
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (!Enabled)
+        {
+            yield break;
+        }
+
+        if (string.IsNullOrWhiteSpace(Host))
+        {
+            yield return new ValidationResult("Bật Ldap:Enabled thì phải có Ldap:Host.", [nameof(Host)]);
+        }
+
+        if (string.IsNullOrWhiteSpace(OrganizerGroupDn) && string.IsNullOrWhiteSpace(AdminGroupDn))
+        {
+            yield return new ValidationResult("Phải có Ldap:OrganizerGroupDn hoặc Ldap:AdminGroupDn, nếu không không ai đăng nhập được.", [nameof(OrganizerGroupDn)]);
+        }
+
+        if (Provider == LdapProvider.WindowsDomain)
+        {
+            if (!OperatingSystem.IsWindows())
+            {
+                yield return new ValidationResult("Ldap:Provider = WindowsDomain chỉ chạy được trên Windows. Trên Linux hoặc macOS dùng Provider = Ldap.", [nameof(Provider)]);
+            }
+
+            yield break;
+        }
+
+        foreach (ValidationResult error in ValidateLdapSettings())
+        {
+            yield return error;
+        }
+    }
+
+    private IEnumerable<ValidationResult> ValidateLdapSettings()
+    {
+        if (string.IsNullOrWhiteSpace(UserSearchBase))
+        {
+            yield return new ValidationResult("Ldap:UserSearchBase là bắt buộc.", [nameof(UserSearchBase)]);
+        }
+
+        if (!UserFilter.Contains("{0}", StringComparison.Ordinal))
+        {
+            yield return new ValidationResult("Ldap:UserFilter phải chứa {0} (chỗ đặt tên đăng nhập), ví dụ (uid={0}).", [nameof(UserFilter)]);
+        }
+
+        if (!string.IsNullOrWhiteSpace(BindDn) && string.IsNullOrEmpty(BindPassword))
+        {
+            yield return new ValidationResult("Ldap:BindDn có giá trị thì phải có Ldap:BindPassword (đặt biến môi trường Ldap__BindPassword).", [nameof(BindPassword)]);
+        }
+
+        if (string.IsNullOrWhiteSpace(ExternalIdAttribute) || string.IsNullOrWhiteSpace(EmailAttribute) || string.IsNullOrWhiteSpace(DisplayNameAttribute) || string.IsNullOrWhiteSpace(GroupMemberAttribute))
+        {
+            yield return new ValidationResult("Các tên thuộc tính LDAP (ExternalIdAttribute, EmailAttribute, DisplayNameAttribute, GroupMemberAttribute) không được để trống.", [nameof(ExternalIdAttribute)]);
+        }
+
+        if (Security == LdapSecurity.None && !IsLoopback(Host))
+        {
+            yield return new ValidationResult("Ldap:Security = None chỉ được dùng với máy chủ trên chính máy này (localhost): mật khẩu sẽ đi qua mạng dạng chữ thường. Dùng StartTls hoặc Ssl.", [nameof(Security)]);
+        }
+    }
+
+    private static bool IsLoopback(string host) =>
+        host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+        || (System.Net.IPAddress.TryParse(host, out System.Net.IPAddress? address) && System.Net.IPAddress.IsLoopback(address));
+}

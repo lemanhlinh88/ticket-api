@@ -88,6 +88,40 @@ internal static class AuthRules
         }
     }
 
+    /// <summary>Tên hiển thị lấy từ nhà cung cấp bên ngoài (Google, thư mục công ty): thiếu tên thì dùng phần trước @ của email, và cắt cho vừa cột.</summary>
+    public static string ChooseDisplayName(string? name, string email)
+    {
+        string displayName = string.IsNullOrWhiteSpace(name) ? email[..email.IndexOf('@')] : name.Trim();
+
+        return displayName.Length > TicketHub.Data.Persistence.Configurations.UserConfiguration.DisplayNameMaxLength
+            ? displayName[..TicketHub.Data.Persistence.Configurations.UserConfiguration.DisplayNameMaxLength]
+            : displayName;
+    }
+
+    public const int UsernameMaxLength = 64;
+
+    /// <summary>
+    /// Tên đăng nhập công ty chỉ gồm chữ, số và . _ @ -. Chặt hơn mức LDAP cần, nhưng nhờ vậy ký tự đặc biệt của bộ lọc LDAP
+    /// không bao giờ lọt vào (lớp thoát ký tự ở bước tìm kiếm vẫn có, đây là lớp phòng thủ thứ hai).
+    /// Kết thúc bằng \z chứ không phải $: trong .NET, $ còn khớp trước một ký tự xuống dòng ở cuối chuỗi, nên "an\n" sẽ lọt qua.
+    /// </summary>
+    private static readonly System.Text.RegularExpressions.Regex UsernameFormat =
+        new(@"^[A-Za-z0-9._@-]+\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+
+    public static IEnumerable<ValidationResult> ValidateLdapLogin(LdapLoginModel model)
+    {
+        if (string.IsNullOrWhiteSpace(model.Username) || model.Username.Length > UsernameMaxLength || !UsernameFormat.IsMatch(model.Username))
+        {
+            yield return new ValidationResult("Tên đăng nhập không hợp lệ.", [nameof(LdapLoginModel.Username)]);
+        }
+
+        // Mật khẩu rỗng bị chặn từ đây: nhiều máy chủ LDAP coi "bind có tên nhưng mật khẩu rỗng" là đăng nhập ẩn danh và báo thành công.
+        if (string.IsNullOrEmpty(model.Password) || model.Password.Length > PasswordMaxLength || model.Password.Contains('\0'))
+        {
+            yield return new ValidationResult("Mật khẩu không hợp lệ.", [nameof(LdapLoginModel.Password)]);
+        }
+    }
+
     public static IEnumerable<ValidationResult> ValidateEmail(string? email, string member)
     {
         if (string.IsNullOrWhiteSpace(email))
@@ -99,6 +133,8 @@ internal static class AuthRules
             yield return new ValidationResult("Email không đúng định dạng.", [member]);
         }
     }
+
+    public static bool IsValidEmail(string? email) => !ValidateEmail(email, string.Empty).Any();
 
     public static IEnumerable<ValidationResult> ValidateNewPassword(string? password, string member)
     {

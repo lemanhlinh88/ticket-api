@@ -54,6 +54,26 @@ public class AuthController(ISender sender) : ControllerBase
     /// POST /api/v1/auth/google — đăng nhập bằng Google: client gửi id_token nhận từ Google, API kiểm tra rồi cấp JWT của TicketHub.
     /// 401 khi id_token không hợp lệ, 403 khi Google không xác nhận email, 409 khi email đã thuộc tài khoản khác, 404 khi tính năng đang tắt.
     /// </summary>
+    [HttpPost("ldap")]
+    [AllowAnonymous]
+    public async Task<ActionResult<TokenDto>> Ldap([FromBody] LdapLoginModel model, CancellationToken cancellationToken)
+    {
+        LdapLoginResult result = await sender.Send(new LdapLoginCommand(model), cancellationToken);
+
+        return result.Status switch
+        {
+            LdapLoginStatus.Success => Ok(result.Token),
+            LdapLoginStatus.Disabled => Problem(statusCode: StatusCodes.Status404NotFound, title: "Đăng nhập bằng tài khoản công ty chưa được bật."),
+            LdapLoginStatus.NotAuthorized => Problem(statusCode: StatusCodes.Status403Forbidden, title: "Tài khoản này không có quyền vào hệ thống quản lý sự kiện."),
+            LdapLoginStatus.EmailInUse => Problem(statusCode: StatusCodes.Status409Conflict, title: "Email trong thư mục công ty đã được đăng ký bằng cách khác."),
+            LdapLoginStatus.DirectoryUnavailable => Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "Không kết nối được tới thư mục tài khoản công ty. Thử lại sau."),
+            _ => Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Sai tên đăng nhập hoặc mật khẩu.")
+        };
+    }
+
+    /// <summary>
+    /// POST /api/v1/auth/google — đăng nhập bằng Google (xem phần mô tả bên dưới).
+    /// </summary>
     [HttpPost("google")]
     [AllowAnonymous]
     public async Task<ActionResult<TokenDto>> Google([FromBody] GoogleLoginModel model, CancellationToken cancellationToken)

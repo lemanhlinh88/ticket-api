@@ -1,0 +1,61 @@
+# Dữ liệu mẫu cho OpenLDAP trong docker-compose (B9), CHỈ DÙNG CHO MÁY HỌC.
+# Gốc cây: dc=tickethub,dc=local (khớp LDAP_DOMAIN trong docker-compose.yml).
+# Mật khẩu viết thẳng vì đây là thư mục thử nghiệm cục bộ; thư mục công ty thật không bao giờ như vậy.
+
+dn: ou=people,dc=tickethub,dc=local
+objectClass: organizationalUnit
+ou: people
+
+dn: ou=groups,dc=tickethub,dc=local
+objectClass: organizationalUnit
+ou: groups
+
+# Quản trị viên: thuộc nhóm admins
+dn: uid=binh,ou=people,dc=tickethub,dc=local
+objectClass: inetOrgPerson
+uid: binh
+cn: Lê Văn Bình
+sn: Bình
+displayName: Lê Văn Bình
+mail: binh@tickethub.local
+userPassword: Binh-Admin-1
+
+# Nhân viên ban tổ chức: thuộc nhóm organizers
+dn: uid=an,ou=people,dc=tickethub,dc=local
+objectClass: inetOrgPerson
+uid: an
+cn: Nguyễn Thị An
+sn: An
+displayName: Nguyễn Thị An
+mail: an@tickethub.local
+userPassword: An-Organizer-1
+
+# Nhân viên không thuộc nhóm nào: đăng nhập đúng mật khẩu vẫn bị từ chối (403)
+dn: uid=chi,ou=people,dc=tickethub,dc=local
+objectClass: inetOrgPerson
+uid: chi
+cn: Trần Minh Chi
+sn: Chi
+displayName: Trần Minh Chi
+mail: chi@tickethub.local
+userPassword: Chi-Khong-Nhom-1
+
+# Nhân viên không có email trong thư mục: không tạo được tài khoản TicketHub (403)
+dn: uid=dung,ou=people,dc=tickethub,dc=local
+objectClass: inetOrgPerson
+uid: dung
+cn: Phạm Văn Dũng
+sn: Dũng
+displayName: Phạm Văn Dũng
+userPassword: Dung-Khong-Mail-1
+
+dn: cn=organizers,ou=groups,dc=tickethub,dc=local
+objectClass: groupOfNames
+cn: organizers
+member: uid=an,ou=people,dc=tickethub,dc=local
+member: uid=dung,ou=people,dc=tickethub,dc=local
+
+dn: cn=admins,ou=groups,dc=tickethub,dc=local
+objectClass: groupOfNames
+cn: admins
+member: uid=binh,ou=people,dc=tickethub,dc=local

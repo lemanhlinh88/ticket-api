@@ -21,12 +21,27 @@ public static class SampleDataSeeder
             return;
         }
 
-        var operaHouse = NewVenue("Nhà hát Lớn Hà Nội");
-        var conferenceCenter = NewVenue("Trung tâm Hội nghị Quốc gia");
-        var dragonBridge = NewVenue("Cầu Rồng, Đà Nẵng");
-        var museum = NewVenue("Bảo tàng TP. Hồ Chí Minh");
-        var coworking = NewVenue("Toong Coworking, Hà Nội");
-        var citadel = NewVenue("Kinh thành Huế");
+        // Bảng Events trống chưa chắc bảng Venues trống (xóa hết sự kiện thì địa điểm vẫn còn, và tên địa điểm là duy nhất): dùng lại địa điểm đã có.
+        Dictionary<string, Venue> venues = await context.Venues.ToDictionaryAsync(venue => venue.Name, StringComparer.OrdinalIgnoreCase, cancellationToken);
+
+        Venue VenueNamed(string name)
+        {
+            if (!venues.TryGetValue(name, out Venue? venue))
+            {
+                venue = NewVenue(name);
+                venues[name] = venue;
+                context.Venues.Add(venue);
+            }
+
+            return venue;
+        }
+
+        Venue operaHouse = VenueNamed("Nhà hát Lớn Hà Nội");
+        Venue conferenceCenter = VenueNamed("Trung tâm Hội nghị Quốc gia");
+        Venue dragonBridge = VenueNamed("Cầu Rồng, Đà Nẵng");
+        Venue museum = VenueNamed("Bảo tàng TP. Hồ Chí Minh");
+        Venue coworking = VenueNamed("Toong Coworking, Hà Nội");
+        Venue citadel = VenueNamed("Kinh thành Huế");
 
         var concert = NewEvent("Đêm nhạc Trịnh Công Sơn", new DateTime(2027, 1, 15, 19, 30, 0), operaHouse);
         var conference = NewEvent("Hội thảo .NET Việt Nam 2027", new DateTime(2027, 2, 20, 8, 30, 0), conferenceCenter);
@@ -35,7 +50,6 @@ public static class SampleDataSeeder
         var workshop = NewEvent("Workshop Angular cho người mới", new DateTime(2027, 4, 12, 14, 0, 0), coworking);
         var festival = NewEvent("Lễ hội Ẩm thực Huế", new DateTime(2027, 5, 3, 17, 0, 0), citadel);
 
-        context.Venues.AddRange(operaHouse, conferenceCenter, dragonBridge, museum, coworking, citadel);
         context.Events.AddRange(concert, conference, marathon, exhibition, workshop, festival);
         context.TicketTypes.AddRange(
             NewTicketType(concert, StandardTicketName, 800_000),

@@ -1,6 +1,6 @@
 # ticket-api – Backend TicketHub (.NET 10)
 
-Dự án học theo kế hoạch "Kế hoạch học TicketHub". Hiện đang ở **bước B8**: API CRUD sự kiện lưu trong SQL Server qua EF Core, tách thành Command và Query bằng MediatR (Pipeline Behavior kiểm tra dữ liệu và ghi log), map dữ liệu bằng AutoMapper, quản lý danh sách hạng vé của từng sự kiện, có Swagger và versioning theo URL, bộ unit test phủ toàn bộ code có logic (đo bằng coverlet), cấu hình theo môi trường bằng Options pattern, một client webhook dùng IHttpClientFactory, và đăng ký, đăng nhập bằng BCrypt + JWT với ba vai trò (Khách, Ban tổ chức, Admin), đăng nhập bằng Google (OpenID Connect) và client credentials cho dịch vụ gọi dịch vụ.
+Dự án học theo kế hoạch "Kế hoạch học TicketHub". Hiện đang ở **bước B9**: API CRUD sự kiện lưu trong SQL Server qua EF Core, tách thành Command và Query bằng MediatR (Pipeline Behavior kiểm tra dữ liệu và ghi log), map dữ liệu bằng AutoMapper, quản lý danh sách hạng vé của từng sự kiện, có Swagger và versioning theo URL, bộ unit test phủ toàn bộ code có logic (đo bằng coverlet), cấu hình theo môi trường bằng Options pattern, một client webhook dùng IHttpClientFactory, và đăng ký, đăng nhập bằng BCrypt + JWT với ba vai trò (Khách, Ban tổ chức, Admin), đăng nhập bằng Google (OpenID Connect), client credentials cho dịch vụ gọi dịch vụ, và đăng nhập bằng tài khoản công ty qua LDAP (OpenLDAP trong Docker, hoặc miền Windows khi chạy trên Windows).
 
 ## Chạy
 
@@ -11,6 +11,8 @@ docker compose up -d sqlserver
 dotnet restore
 dotnet run --project src/TicketHub.API
 ```
+
+Muốn thử cả đăng nhập LDAP (B9) thì bật thêm OpenLDAP: `docker compose up -d openldap` (xem mục B9).
 
 Cách 2: không có Docker thì dùng SQL Server LocalDB (đi kèm Visual Studio), ghi đè chuỗi kết nối bằng biến môi trường (PowerShell):
 
@@ -174,7 +176,7 @@ dotnet run --project src/TicketHub.API --no-launch-profile
 - Chưa giới hạn số lần đăng nhập sai (rate limiting, khóa tạm tài khoản), nên có thể bị dò mật khẩu bằng cách thử liên tục. Cần làm trước khi đưa ra môi trường thật.
 - Chưa xác minh email, chưa có quên mật khẩu hay đổi mật khẩu.
 - Sự kiện chưa có chủ sở hữu: mọi Ban tổ chức đều sửa, xóa được mọi sự kiện.
-- Tài khoản công ty qua LDAP làm ở B9.
+- Tài khoản công ty qua LDAP: xem mục B9 bên dưới.
 
 ## Đăng nhập Google và client credentials (B8)
 
@@ -230,9 +232,75 @@ grant_type=client_credentials
 - Người đã có tài khoản mật khẩu chưa thể liên kết thêm Google; muốn dùng Google phải dùng email khác. Chưa có chức năng liên kết sau khi xác minh email.
 - Chưa tự thử với Google thật (cần `Google:ClientId` của bạn); luồng được kiểm bằng "Google giả" trong test.
 
+## Đăng nhập bằng tài khoản công ty qua LDAP (B9)
+
+Nhân viên ban tổ chức dùng đúng tài khoản và mật khẩu họ đang dùng ở công ty; TicketHub không lưu mật khẩu đó. Nếu thông tin đúng thì API cấp JWT của TicketHub giống `/auth/login`, nên phần còn lại của API không biết người dùng đến từ đâu.
+
+`POST /api/v1/auth/ldap` với `{ "username": "...", "password": "..." }` (không cần đăng nhập trước).
+
+### Luồng với LDAP (bind và search)
+LDAP không có chuyện "gửi mật khẩu để so sánh". Muốn kiểm tra mật khẩu thì phải **bind**: mở một kết nối rồi đăng nhập bằng DN của người dùng. DN thì chưa biết khi mới có tên đăng nhập, nên cần **search** trước:
+1. **Tìm người dùng:** kết nối thứ nhất bind bằng tài khoản dịch vụ chỉ đọc (`BindDn`, `BindPassword`; để trống `BindDn` thì tìm ẩn danh), rồi search dưới `UserSearchBase` bằng `UserFilter` (mặc định `(uid={0})`, `{0}` là tên đăng nhập). Tên đăng nhập được **escape** theo RFC 4515 trước khi đưa vào bộ lọc, nên `an*` hay `an)(uid=*` không thể biến thành bộ lọc khác. Không có kết quả thì sai thông tin; nhiều hơn một kết quả thì là cấu hình sai (trả 503, không đoán).
+2. **Kiểm tra mật khẩu:** kết nối **thứ hai** bind bằng DN vừa tìm và mật khẩu người dùng gõ. Mã lỗi LDAP 49 (invalidCredentials) là sai mật khẩu. Mật khẩu rỗng bị chặn từ đầu vì LDAP coi "tên + mật khẩu rỗng" là bind ẩn danh và báo thành công.
+3. **Lấy vai trò từ nhóm:** search từng nhóm cấu hình (`AdminGroupDn`, `OrganizerGroupDn`) với bộ lọc `(member=<DN người dùng>)`. Thuộc nhóm quản trị thì là **Admin**, thuộc nhóm ban tổ chức thì là **Ban tổ chức**, không thuộc nhóm nào thì **403** và không tạo tài khoản. Chưa hỗ trợ nhóm lồng nhau.
+4. **Tạo hoặc cập nhật tài khoản TicketHub:** nhận ra người dùng bằng mã định danh ổn định của thư mục (`entryUUID`, cột `LdapId`, duy nhất), không bằng email hay tên đăng nhập, vì hai thứ đó có thể đổi. Lần đầu thì tạo tài khoản không có mật khẩu (`PasswordHash` null, nên đăng nhập bằng mật khẩu luôn thất bại). Những lần sau, **nhóm trong thư mục là nguồn quyết định vai trò**: bị rút khỏi nhóm thì lần đăng nhập sau bị 403, được thêm vào nhóm quản trị thì lần sau thành Admin. Token đã cấp giữ vai trò cũ tới khi hết hạn (60 phút), như đã ghi ở B7.
+5. **Không tự gộp theo email:** email đã thuộc tài khoản khác thì trả **409**, cùng lý do như B8.
+
+| Kết quả | Khi nào |
+| --- | --- |
+| 200 | Thành công, trả JWT |
+| 400 | Tên đăng nhập không hợp lệ (chỉ chữ, số, `.`, `_`, `@`, `-`, tối đa 64 ký tự), mật khẩu rỗng hoặc quá 128 ký tự |
+| 401 | Không có người dùng đó hoặc sai mật khẩu (cùng một thông báo cho cả hai) |
+| 403 | Đúng mật khẩu nhưng không thuộc nhóm nào được phép, hoặc thư mục không có email hợp lệ |
+| 404 | Tính năng đang tắt (mặc định) |
+| 409 | Email đã thuộc tài khoản khác |
+| 503 | Không liên lạc được thư mục (tắt, quá thời gian, sai tài khoản dịch vụ, cấu hình trùng người dùng) |
+
+### Cấu hình (mục `Ldap`)
+| Khóa | Ý nghĩa |
+| --- | --- |
+| `Enabled` | Bật tính năng. Mặc định `false`. |
+| `Provider` | `Ldap` (Novell, chạy mọi hệ điều hành) hoặc `WindowsDomain` (chỉ Windows, xem dưới). |
+| `Host`, `Port`, `TimeoutSeconds` | Máy chủ, cổng, và tổng thời gian tối đa cho **một lần đăng nhập** (1 đến 60 giây). |
+| `Security` | `StartTls` (mặc định), `Ssl` (LDAPS), `None`. `None` chỉ được dùng khi `Host` là `localhost`, `127.0.0.1` hoặc `::1`, vì mật khẩu sẽ đi dạng chữ rõ. Chứng chỉ máy chủ luôn được kiểm tra, không có cách tắt. |
+| `BindDn`, `BindPassword` | Tài khoản dịch vụ chỉ đọc để tìm người dùng. Mật khẩu **không** nằm trong `appsettings.json`: ngoài Development phải đặt biến `Ldap__BindPassword`. |
+| `UserSearchBase`, `UserFilter` | Nơi tìm và bộ lọc (phải chứa `{0}`). |
+| `ExternalIdAttribute`, `EmailAttribute`, `DisplayNameAttribute` | Thuộc tính lấy mã định danh, email, tên hiển thị (mặc định `entryUUID`, `mail`, `displayName`; Active Directory dùng `objectGUID`, `mail`, `displayName`). |
+| `OrganizerGroupDn`, `AdminGroupDn`, `GroupMemberAttribute` | DN nhóm cấp vai trò và thuộc tính chứa thành viên (mặc định `member`). Phải có ít nhất một nhóm khi bật. |
+
+Sai cấu hình thì API **không khởi động** và nêu đúng khóa sai (ví dụ bật mà thiếu `Host`, `UserFilter` không có `{0}`, `Security=None` với máy chủ ở xa).
+
+### Chạy thử với OpenLDAP trong Docker
+```powershell
+docker compose up -d openldap
+dotnet run --project src/TicketHub.API
+```
+- Thư mục mẫu nằm ở `docker/ldap/bootstrap.ldif`: bốn người dùng (một Admin, một Ban tổ chức, một người không thuộc nhóm nào, một người không có email) và hai nhóm. Mật khẩu và tài khoản đọc nằm trong `docker-compose.yml`, `bootstrap.ldif` và `appsettings.Development.json`; chỉ dùng cho máy học.
+- OpenLDAP lắng nghe ở cổng `1389` của máy bạn (cổng 389 trong container). Development đặt `Security=None` vì đó là `localhost`.
+- Gọi thử bằng file `src/TicketHub.API/TicketHub.API.http`. Muốn xem thư mục: `docker exec ticket-api-openldap-1 ldapsearch -x -H ldap://localhost -b dc=tickethub,dc=local -D cn=admin,dc=tickethub,dc=local -W`.
+
+### Linux và Windows khác nhau thế nào
+- **`Provider = Ldap`** (Novell.Directory.Ldap.NETStandard 4.0.0) nói giao thức LDAP thuần qua TCP nên chạy giống hệt nhau trên Linux, macOS và Windows, kể cả với Active Directory (đổi `ExternalIdAttribute`, `UserFilter` thành `(sAMAccountName={0})`).
+- **`Provider = WindowsDomain`** (`System.DirectoryServices.AccountManagement`) dùng API của hệ điều hành: máy phải là Windows và thường đã tham gia miền. `ValidateCredentials` thay cho bước bind, `UserPrincipal.FindByIdentity` thay cho search, `IsMemberOf` thay cho tìm nhóm (hai khóa nhóm vẫn là DN; `Host` là tên miền hoặc máy chủ miền, tên đăng nhập là `sAMAccountName`; các khóa `UserSearchBase`, `UserFilter` và `BindDn` không dùng vì hệ điều hành tự lo). Ưu điểm là không phải tự lo escape, TLS hay phân trang; nhược điểm là không chạy được trên Linux hay trong container Linux. Chọn `WindowsDomain` trên máy không phải Windows thì API không khởi động.
+- Gói AccountManagement chỉ nạp được trên Windows, nên mọi lệnh gọi đều nằm sau kiểm tra hệ điều hành và lớp này bị loại khỏi số liệu độ phủ. **Mình chưa chạy thử nhánh này trên một miền thật.**
+
+### Những điểm an toàn đã xử lý
+- **Tiêm bộ lọc LDAP:** tên đăng nhập được escape (RFC 4515) và còn bị giới hạn ký tự; test gửi `an*`, `an)(uid=*`, ký tự `\`, NUL và kiểm tra bộ lọc đến máy chủ là chuỗi nguyên văn.
+- **Bind ẩn danh:** mật khẩu rỗng bị từ chối trước khi chạm tới thư mục.
+- **Gõ sai DN nhóm không được làm mọi người thành thành viên:** khi nhóm không tồn tại, OpenLDAP vẫn trả "có kết quả" và chỉ báo lỗi khi đọc kết quả đó. Mã kiểm tra đọc hẳn kết quả, nên nhóm sai DN cho ra "lỗi thư mục" (503) chứ không phải "ai cũng là thành viên". Đây là lỗi mình bắt được khi thử với OpenLDAP thật, và có test giữ lại.
+- **Thời gian chờ có hiệu lực thật:** thư mục nhận kết nối rồi im lặng hoặc đóng ngay không làm treo request. Novell không tự dừng khi bị hủy lúc đang chờ trả lời, nên mã chờ độc lập và đóng kết nối khi hết hạn.
+- **Log không chứa dữ liệu nhạy cảm:** chỉ ghi mã kết quả LDAP, không ghi tên đăng nhập, DN hay mật khẩu (có test).
+- **Hai bind trên hai kết nối:** mật khẩu người dùng không bao giờ đi cùng kết nối đang giữ quyền tài khoản dịch vụ.
+
+### Giới hạn đã biết (chưa làm trong B9)
+- Chưa giới hạn số lần thử (rate limiting) và chưa khóa tạm tài khoản sai nhiều lần; cần làm trước khi đưa ra môi trường thật.
+- Chưa hỗ trợ nhóm lồng nhau (người trong nhóm con của nhóm ban tổ chức không được tính).
+- Thời gian trả lời giữa "không có người dùng" và "sai mật khẩu" có thể khác nhau chút ít (bước bind thứ hai chỉ chạy khi có người dùng), nên về lý thuyết đoán được tên đăng nhập nào tồn tại.
+- Chưa kiểm tự động với TLS thật (test chỉ kiểm: máy chủ từ chối StartTLS thì không gửi mật khẩu đi, và bắt tay LDAPS thất bại thì báo lỗi thư mục). Chưa thử nhánh `WindowsDomain` trên miền thật.
+- Khóa bind của tài khoản dịch vụ ở Development là mật khẩu học tập; nơi khác phải dùng biến môi trường hoặc kho bí mật.
 ## Bước tiếp theo
 
-B9: nhân viên ban tổ chức đăng nhập bằng tài khoản công ty qua LDAP (OpenLDAP trong Docker).
+B10: lọc HTML mô tả sự kiện trước khi lưu bằng HtmlSanitizer (phòng chống XSS).
 
 ## Kế hoạch học
 

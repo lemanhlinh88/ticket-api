@@ -58,6 +58,7 @@ public static class BusinessServiceCollectionExtensions
             .ValidateOnStart();
 
         AddGoogleLogin(services, configuration);
+        AddLdapLogin(services, configuration);
         AddServiceClients(services, configuration);
 
         services.AddOptions<SeedOptions>()
@@ -90,6 +91,21 @@ public static class BusinessServiceCollectionExtensions
             new OpenIdConnectConfigurationRetriever(),
             new HttpsDocumentRetriever(serviceProvider.GetRequiredService<IHttpClientFactory>())));
         services.AddSingleton<IGoogleTokenValidator, OidcGoogleTokenValidator>();
+    }
+
+    private static void AddLdapLogin(IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddOptions<LdapOptions>()
+            .Bind(configuration.GetSection(LdapOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        // Không giữ kết nối nào giữa các request (mỗi lần đăng nhập tự mở và đóng), nên singleton an toàn. Chọn cách cài đặt theo cấu hình:
+        // WindowsDomain chỉ có trên Windows (cấu hình sai đã bị chặn lúc khởi động), còn lại dùng LDAP chuẩn chạy mọi hệ điều hành.
+        services.AddSingleton<ILdapDirectory>(serviceProvider =>
+            serviceProvider.GetRequiredService<IOptions<LdapOptions>>().Value.Provider == LdapProvider.WindowsDomain && OperatingSystem.IsWindows()
+                ? ActivatorUtilities.CreateInstance<WindowsDomainDirectory>(serviceProvider)
+                : ActivatorUtilities.CreateInstance<NovellLdapDirectory>(serviceProvider));
     }
 
     private static void AddServiceClients(IServiceCollection services, IConfiguration configuration)

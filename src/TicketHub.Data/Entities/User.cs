@@ -38,6 +38,12 @@ public class User
     /// </summary>
     public string? GoogleSubject { get; set; }
 
+    /// <summary>
+    /// Mã định danh ổn định của người dùng trong thư mục công ty (LDAP/Active Directory), ví dụ entryUUID. Dùng mã này chứ không dùng tên đăng nhập,
+    /// vì tên đăng nhập có thể được cấp lại cho người khác sau khi nhân viên nghỉ việc. Null với tài khoản không đến từ thư mục công ty.
+    /// </summary>
+    public string? LdapId { get; set; }
+
     public UserRole Role { get; set; } = UserRole.Customer;
 
     public DateTime CreatedAt { get; set; }

@@ -41,6 +41,39 @@ public sealed class SampleDataSeederTests : IDisposable
     }
 
     [Fact]
+    public async Task Venues_left_over_after_all_events_were_deleted_are_reused_instead_of_colliding()
+    {
+        await SeedAsync();
+        await using (var context = new TicketHubDbContext(_options))
+        {
+            context.TicketTypes.RemoveRange(context.TicketTypes);
+            context.Events.RemoveRange(context.Events);
+            await context.SaveChangesAsync();
+        }
+
+        await SeedAsync();
+
+        await using var check = new TicketHubDbContext(_options);
+        Assert.Equal((6, 6, 7), (await check.Events.CountAsync(), await check.Venues.CountAsync(), await check.TicketTypes.CountAsync()));
+    }
+
+    [Fact]
+    public async Task A_venue_the_user_already_has_keeps_its_id_when_sample_data_is_added()
+    {
+        var existing = new Venue { Id = Guid.NewGuid(), Name = "Nhà hát Lớn Hà Nội" };
+        await using (var context = new TicketHubDbContext(_options))
+        {
+            context.Venues.Add(existing);
+            await context.SaveChangesAsync();
+        }
+
+        await SeedAsync();
+
+        await using var check = new TicketHubDbContext(_options);
+        Assert.Equal(existing.Id, (await check.Events.SingleAsync(item => item.Name == "Đêm nhạc Trịnh Công Sơn")).VenueId);
+    }
+
+    [Fact]
     public async Task Every_seeded_event_points_at_an_existing_venue_and_has_a_ticket_type()
     {
         await SeedAsync();

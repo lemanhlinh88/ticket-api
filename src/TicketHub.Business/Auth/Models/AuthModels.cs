@@ -49,6 +49,41 @@ public class GoogleLoginResult
     public TokenDto? Token { get; init; }
 }
 
+/// <summary>Tên đăng nhập và mật khẩu của tài khoản công ty (thư mục LDAP hoặc Active Directory).</summary>
+public class LdapLoginModel
+{
+    public string Username { get; set; } = string.Empty;
+    public string Password { get; set; } = string.Empty;
+}
+
+public enum LdapLoginStatus
+{
+    Success,
+
+    /// <summary>Tính năng đang tắt (Ldap:Enabled = false).</summary>
+    Disabled,
+
+    /// <summary>Không có người dùng này hoặc sai mật khẩu: hai trường hợp không được phân biệt.</summary>
+    InvalidCredentials,
+
+    /// <summary>Đăng nhập đúng nhưng không thuộc nhóm Ban tổ chức hay Admin, hoặc tài khoản không có email.</summary>
+    NotAuthorized,
+
+    /// <summary>Không nói chuyện được với máy chủ thư mục (mất kết nối, hết thời gian chờ, cấu hình tài khoản tra cứu sai).</summary>
+    DirectoryUnavailable,
+
+    /// <summary>Email trong thư mục đã thuộc về một tài khoản khác của TicketHub.</summary>
+    EmailInUse
+}
+
+public class LdapLoginResult
+{
+    public LdapLoginStatus Status { get; init; }
+
+    /// <summary>Chỉ có khi <see cref="Status"/> là Success.</summary>
+    public TokenDto? Token { get; init; }
+}
+
 /// <summary>Vai trò mới, viết bằng tên: Customer, Organizer hoặc Admin (không phân biệt hoa thường).</summary>
 public class UpdateUserRoleModel
 {

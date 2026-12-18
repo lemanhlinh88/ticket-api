@@ -13,6 +13,9 @@ public class EfUserRepository(TicketHubDbContext context) : IUserRepository
     public Task<User?> FindByGoogleSubjectAsync(string googleSubject, CancellationToken cancellationToken = default) =>
         context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.GoogleSubject == googleSubject, cancellationToken);
 
+    public Task<User?> FindByLdapIdAsync(string ldapId, CancellationToken cancellationToken = default) =>
+        context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.LdapId == ldapId, cancellationToken);
+
     public async Task<bool> TryAddAsync(User user, CancellationToken cancellationToken = default)
     {
         if (await context.Users.AnyAsync(u => u.Email == user.Email, cancellationToken))
