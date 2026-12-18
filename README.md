@@ -1,6 +1,6 @@
 # ticket-api – Backend TicketHub (.NET 10)
 
-Dự án học theo kế hoạch "Kế hoạch học TicketHub". Hiện đang ở **bước B4**: API CRUD sự kiện lưu trong SQL Server qua EF Core, tách thành Command và Query bằng MediatR (Pipeline Behavior kiểm tra dữ liệu và ghi log), map dữ liệu bằng AutoMapper, quản lý danh sách hạng vé của từng sự kiện, có Swagger và versioning theo URL.
+Dự án học theo kế hoạch "Kế hoạch học TicketHub". Hiện đang ở **bước B5**: API CRUD sự kiện lưu trong SQL Server qua EF Core, tách thành Command và Query bằng MediatR (Pipeline Behavior kiểm tra dữ liệu và ghi log), map dữ liệu bằng AutoMapper, quản lý danh sách hạng vé của từng sự kiện, có Swagger và versioning theo URL, và bộ unit test phủ toàn bộ code có logic (đo bằng coverlet).
 
 ## Chạy
 
@@ -27,6 +27,12 @@ Chạy test:
 
 ```bash
 dotnet test
+```
+
+Đo độ phủ (coverage) và xem báo cáo HTML:
+
+```powershell
+./scripts/coverage.ps1
 ```
 
 ## Cấu trúc (giống uni-qa)
@@ -80,9 +86,22 @@ dotnet ef database update --project src/TicketHub.Data --startup-project src/Tic
 - Việc cập nhật danh sách lồng nhau do **AutoMapper.Collection** làm: `UpdateEventCommand` nạp sự kiện hiện có rồi map vào đúng danh sách đó, cách so khớp hạng vé (theo tên) khai báo bằng `EqualityComparison` trong profile. Repository sau đó đưa database về đúng danh sách (khớp theo Id, không có thì theo tên) và xóa hạng không còn.
 - Luật kiểm tra hạng vé (`EventRules`): tên không rỗng, tối đa 100 ký tự và không trùng trong cùng sự kiện, giá và số vé không âm. Sai thì trả 400 với tên trường dạng `TicketTypes[1].Name`.
 - AutoMapper 15 trở lên cũng in cảnh báo thiếu license key khi khởi động, giống MediatR; được phép cho phát triển và thử nghiệm.
+## Unit test và độ phủ (B5)
+
+- **Bộ công cụ:** xunit 2.9.3, Moq 4.21.0, EF Core Sqlite (SQLite trong RAM), coverlet.collector 10.1.0; báo cáo HTML do `dotnet-reportgenerator-globaltool` (khai báo trong `dotnet-tools.json`, `dotnet tool restore` là có).
+- **Test theo từng tầng:**
+  - Handler (`EventCommandAndQueryHandlersTests`): Moq thay repository, AutoMapper thật.
+  - Luật kiểm tra, behavior, bộ xử lý lỗi 400 (`EventRulesTests`, `ValidationBehaviorTests`, `LoggingBehaviorTests`, `ValidationExceptionHandlerTests`) và cả đường gửi request qua MediatR thật (`MediatorPipelineTests`).
+  - Map dữ liệu (`EventProfileTests`, có `AssertConfigurationIsValid`).
+  - Repository trên SQLite (`EfEventRepositoryTests`), seeder (`SampleDataSeederTests`), đăng ký DI và hình dạng mô hình dữ liệu (`DataLayerSetupTests`: không khóa ngoại, chỉ mục duy nhất, collation, tự thử lại).
+  - Controller (`EventsControllerTests`): kiểm mã HTTP 200/201/204/404 và việc gói request đúng Command, Query.
+- **Số liệu hiện tại:** 131 test, phủ 100% số dòng và khoảng 98% số nhánh.
+- **Loại khỏi độ phủ** (`tests/TicketHub.UnitTests/coverlet.runsettings`): thư mục `Migrations` (code EF sinh) và `Program.cs` (chỉ lắp dịch vụ, kiểm bằng cách chạy API thật). Muốn đo cả hai thì sửa `ExcludeByFile`.
+- **Giới hạn của SQLite:** không có collation `Latin1_General_100_CI_AI` của SQL Server, nên việc tìm không dấu (`hoi thao` ra `Hội thảo`) chỉ kiểm được trên SQL Server thật. Test chỉ kiểm collation có được khai báo trên model.
+- Độ phủ 100% là số dòng đã chạy qua chứ chưa chắc đã kiểm đúng; vì vậy test viết theo hành vi (mã trả về, dữ liệu lưu) chứ không theo từng dòng code.
 ## Bước tiếp theo
 
-B5: viết thêm test cho handler của B3 với xunit, Moq, EF Sqlite và đo coverage bằng coverlet (phần lớn đã có sẵn từ B2 và B3, B5 hoàn thiện và đo độ phủ).
+B6: tách cấu hình ra appsettings theo môi trường (Options pattern), dùng IHttpClientFactory.
 
 ## Kế hoạch học
 

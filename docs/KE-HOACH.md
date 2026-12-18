@@ -35,7 +35,7 @@ Backend đi qua 7 giai đoạn, từ một API CRUD đến hệ thống microser
 - [x] **B2 · EF Core SqlServer + Design + Tools 10.0.14** — lưu Event, Venue, TicketType vào SQL Server. Học: migration, quan hệ 1-n, Fluent API.
 - [x] **B3 · MediatR 14.3.0** — tách `CreateEventCommand`, `GetEventsQuery`; Pipeline Behavior để validate và log. Học: CQRS, pipeline.
 - [x] **B4 · AutoMapper 16.3.0 + AutoMapper.Collection 13.0.0** — map Entity ↔ DTO, cập nhật danh sách TicketType lồng nhau. Học: Profile, map collection.
-- [ ] **B5 · xunit 2.9.3, Moq 4.21.0, EF InMemory/Sqlite, coverlet 10.1.0** — test các handler ở B3. Học: unit test, mock, đo coverage.
+- [x] **B5 · xunit 2.9.3, Moq 4.21.0, EF InMemory/Sqlite, coverlet 10.1.0** — test các handler ở B3. Học: unit test, mock, đo coverage.
 - [ ] **B6 · JetBrains.Annotations, Microsoft.Extensions.* (Configuration, Http, Logging, DI)*\* — tách cấu hình ra appsettings theo môi trường, dùng `IHttpClientFactory`. Học: Options pattern, cấu hình nhiều môi trường.
 
 ### Giai đoạn 1 – Người dùng và bảo mật
