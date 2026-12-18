@@ -1,17 +1,27 @@
 # ticket-api – Backend TicketHub (.NET 10)
 
-Dự án học theo kế hoạch "Kế hoạch học TicketHub". Hiện đang ở **bước B1**: API CRUD sự kiện, lưu trong RAM, có Swagger và versioning theo URL.
+Dự án học theo kế hoạch "Kế hoạch học TicketHub". Hiện đang ở **bước B2**: API CRUD sự kiện lưu trong SQL Server qua EF Core (Event, Venue, TicketType), có Swagger và versioning theo URL.
 
 ## Chạy
 
+Cần một SQL Server. Cách 1: Docker (cấu hình sẵn trong docker-compose.yml):
+
 ```bash
+docker compose up -d sqlserver
 dotnet restore
 dotnet run --project src/TicketHub.API
 ```
 
-Mở http://localhost:5180/swagger. Khi chạy Development, API tự nạp sẵn 6 sự kiện mẫu (`src/TicketHub.Data/Seed/SampleEventSeeder.cs`); dữ liệu nằm trong RAM nên chạy lại API là về đúng bộ mẫu.
+Cách 2: không có Docker thì dùng SQL Server LocalDB (đi kèm Visual Studio), ghi đè chuỗi kết nối bằng biến môi trường (PowerShell):
 
-`GET /api/v1/events?search=…` lọc theo tên hoặc địa điểm, không phân biệt hoa thường và dấu (`hoi thao` khớp `Hội thảo`). Có thể gọi thử bằng file `src/TicketHub.API/TicketHub.API.http` (Visual Studio hoặc Rider).
+```powershell
+$env:ConnectionStrings__TicketHub = 'Server=(localdb)\MSSQLLocalDB;Database=TicketHub;Trusted_Connection=True;TrustServerCertificate=True'
+dotnet run --project src/TicketHub.API
+```
+
+Khi chạy Development, API tự tạo database và áp dụng migration, rồi nạp 6 sự kiện mẫu (`src/TicketHub.Data/Seed/SampleDataSeeder.cs`) nếu bảng Events còn trống. Chuỗi kết nối nằm ở `appsettings.Development.json` (mật khẩu chỉ dùng cho máy học, trùng với `docker-compose.yml`); môi trường khác phải đặt `ConnectionStrings__TicketHub`, không có thì API dừng ngay khi khởi động.
+
+`GET /api/v1/events?search=…` lọc theo tên hoặc địa điểm, không phân biệt hoa thường và dấu (`hoi thao` khớp `Hội thảo`, `dem nhac` khớp `Đêm nhạc`): cột tên dùng collation `Latin1_General_100_CI_AI` của SQL Server nên việc so khớp nằm trong câu `LIKE`. Có thể gọi thử bằng file `src/TicketHub.API/TicketHub.API.http` (Visual Studio hoặc Rider).
 
 Chạy test:
 
@@ -24,12 +34,23 @@ dotnet test
 | Project | Vai trò | Tương ứng uni-qa |
 | --- | --- | --- |
 | `src/TicketHub.Shared` | Code dùng chung | QA.Shared |
-| `src/TicketHub.Data` | Entity, DbContext (từ B2) | QA.Data |
+| `src/TicketHub.Data` | Entity, DbContext, migration, repository | QA.Data |
 | `src/TicketHub.Business` | Handler MediatR, mapping (từ B3) | QA.Business |
 | `src/TicketHub.API` | Controller, cấu hình | QA.API |
 | `tests/TicketHub.UnitTests` | xunit + Moq | UniQA.UnitTests |
 
 `Directory.Build.props` đặt chung `net10.0`, nullable và implicit usings cho mọi project.
+
+## Migration (EF Core)
+
+Công cụ `dotnet-ef` nằm trong `dotnet-tools.json` (cùng phiên bản với gói EF Core):
+
+```bash
+dotnet tool restore
+# Sau khi sửa entity hoặc cấu hình trong src/TicketHub.Data/Persistence:
+dotnet ef migrations add TenMigration --project src/TicketHub.Data --startup-project src/TicketHub.API --output-dir Migrations
+dotnet ef database update --project src/TicketHub.Data --startup-project src/TicketHub.API
+```
 
 ## Việc còn lại của B1 (tự làm để học)
 
@@ -37,9 +58,16 @@ dotnet test
 - Thêm `EventsV2Controller` với `[ApiVersion("2.0")]` trả thêm trường mới, ví dụ `EndsAt`.
 - Thêm package `Asp.Versioning.Mvc.ApiExplorer` để Swagger tách tài liệu riêng cho v1 và v2.
 
+## Mô hình dữ liệu (B2)
+
+- Ba bảng `Venues`, `Events`, `TicketTypes` **không có khóa ngoại**, và entity **không có navigation**: `Event` chỉ giữ `VenueId`, `TicketType` chỉ giữ `EventId` (cột Guid thường, có chỉ mục để truy vấn nhanh). EF Core không biết quan hệ nào giữa chúng.
+- `EfEventRepository` tự ghép dữ liệu bằng truy vấn tường minh và trả `EventDetails` (sự kiện + địa điểm + hạng vé): danh sách tốn 3 truy vấn cho cả danh sách, tìm kiếm dùng `join`.
+- Vì CSDL không ràng buộc, code phải tự giữ toàn vẹn: `DeleteAsync` xóa hạng vé rồi xóa sự kiện trong một transaction; tên địa điểm là duy nhất nên tạo sự kiện ở nơi đã có thì dùng lại dòng cũ. Địa điểm không còn sự kiện nào thì vẫn nằm lại trong bảng (chưa có chức năng dọn). Sự kiện trỏ tới địa điểm đã mất thì hiện tên địa điểm rỗng.
+- JSON trả ra không đổi so với B1 (`name`, `startsAt`, `venue`, `price`): `price` là giá thấp nhất trong các hạng vé. `POST`/`PUT` ghi giá vào hạng vé `Phổ thông`; `PUT` không xóa các hạng vé khác. Danh sách hạng vé đầy đủ sẽ lộ ra API ở B4.
+
 ## Bước tiếp theo
 
-B2: thêm EF Core SqlServer vào `TicketHub.Data`, chạy SQL Server bằng `docker compose up -d sqlserver`.
+B3: tách `CreateEventCommand`, `GetEventsQuery` bằng MediatR, thêm Pipeline Behavior để validate và log.
 
 ## Kế hoạch học
 

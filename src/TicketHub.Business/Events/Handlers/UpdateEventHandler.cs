@@ -3,18 +3,12 @@ using TicketHub.Data.Repositories;
 
 namespace TicketHub.Business.Events.Handlers;
 
-/// <summary>Sửa toàn bộ thông tin một sự kiện. Trả false khi không có sự kiện mang id này.</summary>
+/// <summary>Sửa thông tin một sự kiện. Trả false khi không có sự kiện mang id này.</summary>
 public class UpdateEventHandler(IEventRepository repository)
 {
-    public bool Handle(Guid id, SaveEventRequest request)
+    public async Task<bool> HandleAsync(Guid id, SaveEventRequest request, CancellationToken cancellationToken = default)
     {
-        if (repository.GetById(id) is null)
-        {
-            return false;
-        }
-        else
-        {
-            return repository.Update(EventMapper.ToEntity(id, request));
-        }
+        // Repository tự trả false khi không có sự kiện, nên không cần hỏi GetById trước (đỡ một lượt tới SQL Server).
+        return await repository.UpdateAsync(EventMapper.ToDetails(id, request), cancellationToken);
     }
 }

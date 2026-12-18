@@ -20,20 +20,21 @@ public class EventsController : ControllerBase
     /// GET /api/v1/events?search=hoi thao — chỉ lấy sự kiện có tên hoặc địa điểm khớp từ khóa.
     /// </summary>
     [HttpGet]
-    public ActionResult<IReadOnlyList<EventDto>> GetAll(
+    public async Task<ActionResult<IReadOnlyList<EventDto>>> GetAll(
         [FromQuery] string? search,
-        [FromServices] GetEventsHandler handler)
+        [FromServices] GetEventsHandler handler,
+        CancellationToken cancellationToken)
     {
-        IReadOnlyList<EventDto> events = handler.Handle(search);
+        IReadOnlyList<EventDto> events = await handler.HandleAsync(search, cancellationToken);
 
         return Ok(events);
     }
 
     /// <summary>GET /api/v1/events/{id} — lấy một sự kiện theo id.</summary>
     [HttpGet("{id:guid}")]
-    public ActionResult<EventDto> Get(Guid id, [FromServices] GetEventByIdHandler handler)
+    public async Task<ActionResult<EventDto>> Get(Guid id, [FromServices] GetEventByIdHandler handler, CancellationToken cancellationToken)
     {
-        EventDto? item = handler.Handle(id);
+        EventDto? item = await handler.HandleAsync(id, cancellationToken);
 
         if (item is null)
         {
@@ -49,9 +50,9 @@ public class EventsController : ControllerBase
 
     /// <summary>POST /api/v1/events — tạo sự kiện mới.</summary>
     [HttpPost]
-    public ActionResult<EventDto> Create(SaveEventRequest request, [FromServices] CreateEventHandler handler)
+    public async Task<ActionResult<EventDto>> Create(SaveEventRequest request, [FromServices] CreateEventHandler handler, CancellationToken cancellationToken)
     {
-        EventDto item = handler.Handle(request);
+        EventDto item = await handler.HandleAsync(request, cancellationToken);
 
         // 201 Created, kèm header Location trỏ tới GET /api/v1/events/{id} của sự kiện vừa tạo.
         return CreatedAtAction(nameof(Get), new { id = item.Id, version = "1.0" }, item);
@@ -59,9 +60,9 @@ public class EventsController : ControllerBase
 
     /// <summary>PUT /api/v1/events/{id} — sửa toàn bộ thông tin một sự kiện.</summary>
     [HttpPut("{id:guid}")]
-    public IActionResult Update(Guid id, SaveEventRequest request, [FromServices] UpdateEventHandler handler)
+    public async Task<IActionResult> Update(Guid id, SaveEventRequest request, [FromServices] UpdateEventHandler handler, CancellationToken cancellationToken)
     {
-        bool updated = handler.Handle(id, request);
+        bool updated = await handler.HandleAsync(id, request, cancellationToken);
 
         if (updated)
         {
@@ -77,9 +78,9 @@ public class EventsController : ControllerBase
 
     /// <summary>DELETE /api/v1/events/{id} — xóa một sự kiện.</summary>
     [HttpDelete("{id:guid}")]
-    public IActionResult Delete(Guid id, [FromServices] DeleteEventHandler handler)
+    public async Task<IActionResult> Delete(Guid id, [FromServices] DeleteEventHandler handler, CancellationToken cancellationToken)
     {
-        bool deleted = handler.Handle(id);
+        bool deleted = await handler.HandleAsync(id, cancellationToken);
 
         if (deleted)
         {
