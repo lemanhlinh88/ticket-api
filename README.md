@@ -1,6 +1,6 @@
 # ticket-api – Backend TicketHub (.NET 10)
 
-Dự án học theo kế hoạch "Kế hoạch học TicketHub". Hiện đang ở **bước B5**: API CRUD sự kiện lưu trong SQL Server qua EF Core, tách thành Command và Query bằng MediatR (Pipeline Behavior kiểm tra dữ liệu và ghi log), map dữ liệu bằng AutoMapper, quản lý danh sách hạng vé của từng sự kiện, có Swagger và versioning theo URL, và bộ unit test phủ toàn bộ code có logic (đo bằng coverlet).
+Dự án học theo kế hoạch "Kế hoạch học TicketHub". Hiện đang ở **bước B6**: API CRUD sự kiện lưu trong SQL Server qua EF Core, tách thành Command và Query bằng MediatR (Pipeline Behavior kiểm tra dữ liệu và ghi log), map dữ liệu bằng AutoMapper, quản lý danh sách hạng vé của từng sự kiện, có Swagger và versioning theo URL, bộ unit test phủ toàn bộ code có logic (đo bằng coverlet), cấu hình theo môi trường bằng Options pattern và một client webhook dùng IHttpClientFactory.
 
 ## Chạy
 
@@ -19,7 +19,7 @@ $env:ConnectionStrings__TicketHub = 'Server=(localdb)\MSSQLLocalDB;Database=Tick
 dotnet run --project src/TicketHub.API
 ```
 
-Khi chạy Development, API tự tạo database và áp dụng migration, rồi nạp 6 sự kiện mẫu (`src/TicketHub.Data/Seed/SampleDataSeeder.cs`) nếu bảng Events còn trống. Chuỗi kết nối nằm ở `appsettings.Development.json` (mật khẩu chỉ dùng cho máy học, trùng với `docker-compose.yml`); môi trường khác phải đặt `ConnectionStrings__TicketHub`, không có thì API dừng ngay khi khởi động.
+Khi chạy Development, API tự tạo database và áp dụng migration, rồi nạp 6 sự kiện mẫu (`src/TicketHub.Data/Seed/SampleDataSeeder.cs`) nếu bảng Events còn trống, vì `appsettings.Development.json` bật hai cờ `Database:ApplyMigrationsOnStartup` và `Database:SeedSampleData`. Chuỗi kết nối cũng nằm ở file đó (mật khẩu chỉ dùng cho máy học, trùng với `docker-compose.yml`); môi trường khác phải đặt `ConnectionStrings__TicketHub`, không có thì API dừng ngay khi khởi động. Chi tiết ở mục Cấu hình theo môi trường (B6).
 
 `GET /api/v1/events?search=…` lọc theo tên hoặc địa điểm, không phân biệt hoa thường và dấu (`hoi thao` khớp `Hội thảo`, `dem nhac` khớp `Đêm nhạc`): cột tên dùng collation `Latin1_General_100_CI_AI` của SQL Server nên việc so khớp nằm trong câu `LIKE`. Có thể gọi thử bằng file `src/TicketHub.API/TicketHub.API.http` (Visual Studio hoặc Rider).
 
@@ -99,9 +99,51 @@ dotnet ef database update --project src/TicketHub.Data --startup-project src/Tic
 - **Loại khỏi độ phủ** (`tests/TicketHub.UnitTests/coverlet.runsettings`): thư mục `Migrations` (code EF sinh) và `Program.cs` (chỉ lắp dịch vụ, kiểm bằng cách chạy API thật). Muốn đo cả hai thì sửa `ExcludeByFile`.
 - **Giới hạn của SQLite:** không có collation `Latin1_General_100_CI_AI` của SQL Server, nên việc tìm không dấu (`hoi thao` ra `Hội thảo`) chỉ kiểm được trên SQL Server thật. Test chỉ kiểm collation có được khai báo trên model.
 - Độ phủ 100% là số dòng đã chạy qua chứ chưa chắc đã kiểm đúng; vì vậy test viết theo hành vi (mã trả về, dữ liệu lưu) chứ không theo từng dòng code.
+## Cấu hình theo môi trường (B6)
+
+**Thứ tự đọc cấu hình** (lớp sau ghi đè lớp trước): `appsettings.json` → `appsettings.{Môi trường}.json` → user-secrets (chỉ Development) → biến môi trường → tham số dòng lệnh. Môi trường lấy từ biến `ASPNETCORE_ENVIRONMENT` (`dotnet run` mặc định là Development nhờ `launchSettings.json`; thêm `--no-launch-profile` khi muốn thử môi trường khác). Toàn bộ được gộp vào một `IConfiguration` ngay lúc `WebApplication.CreateBuilder(args)` chạy.
+
+| Mục | Khóa | Mặc định | Development | Staging | Production |
+| --- | --- | --- | --- | --- | --- |
+| Database | `ApplyMigrationsOnStartup` | tắt | **bật** | tắt | tắt |
+| Database | `SeedSampleData` | tắt | **bật** | tắt | tắt |
+| Database | `MaxRetryCount` / `MaxRetryDelaySeconds` | 6 / 30 | mặc định | mặc định | 3 / 10 |
+| Database | `CommandTimeoutSeconds` | 30 | mặc định | mặc định | mặc định |
+| Swagger | `Enabled` | tắt | **bật** | **bật** | tắt |
+| Webhook | `Enabled`, `Url`, `TimeoutSeconds` | tắt, rỗng, 5 | mặc định | mặc định | mặc định |
+| Logging | `LogLevel:Default` | Information | Information | Information | Warning (riêng `TicketHub` là Information) |
+
+- **Options pattern:** mỗi tầng tự đăng ký mục cấu hình của mình: `DatabaseOptions` (tầng Data), `WebhookOptions` (tầng Business), `SwaggerOptions` (API). Mỗi lớp có giá trị mặc định, ràng buộc (`[Range]`, và với webhook là địa chỉ http/https hợp lệ khi bật) và được kiểm tra ngay lúc khởi động (`ValidateOnStart`): đặt sai thì API không chạy và nói rõ khóa nào sai, ví dụ `Database__MaxRetryCount=99`. Code nghiệp vụ không đọc khóa bằng chuỗi mà xin `IOptions<T>` qua DI.
+- **Thêm một setting mới:** thêm thuộc tính vào lớp Options tương ứng, thêm khóa cùng tên vào `appsettings.json` (và file môi trường nếu cần giá trị khác), rồi dùng qua `IOptions<T>`. Không phải sửa chỗ `Bind`.
+- **Cờ thay cho tên môi trường:** việc tự migrate, nạp dữ liệu mẫu và bật Swagger không còn kiểm tra `IsDevelopment()` trong `Program.cs` mà đọc cờ cấu hình, nên đổi hành vi một môi trường chỉ cần sửa file hoặc đặt biến, không sửa code. Môi trường thật mặc định không tự migrate: chạy `dotnet ef database update` hoặc script migration có kiểm soát.
+- **Biến môi trường:** hai dấu gạch dưới thay cho dấu hai chấm, ví dụ `Database__MaxRetryCount=1`, `Webhook__Enabled=true`, `ConnectionStrings__TicketHub=...`.
+- **Không có secret trong file dùng chung:** chuỗi kết nối chỉ nằm trong `appsettings.Development.json` (mật khẩu máy học), các file còn lại không có; địa chỉ webhook cũng không bao giờ ghi vào file vì có thể chứa mã bí mật. Có test giữ điều này. Về sau B11 đưa chuỗi kết nối vào Vault.
+- **Thử Production trên máy:**
+
+```powershell
+$env:ASPNETCORE_ENVIRONMENT = 'Production'
+$env:ConnectionStrings__TicketHub = 'Server=localhost,1433;Database=TicketHub;User Id=sa;Password=...;TrustServerCertificate=True'
+dotnet run --project src/TicketHub.API --no-launch-profile
+```
+
+## Webhook và IHttpClientFactory (B6)
+
+- Khi tạo, sửa hoặc xóa sự kiện thành công, handler tương ứng gọi `IEventNotifier`; bản `WebhookEventNotifier` gửi `POST` JSON tới `Webhook:Url` dạng `{"event":"…","occurredAt":"…(UTC)","data":{…}}`, kèm tiêu đề `User-Agent: TicketHub-Webhook/1.0`. Mặc định tắt. Bật thử: `Webhook__Enabled=true` và `Webhook__Url=http://localhost:9099/hook`.
+
+| Thao tác | Handler | Tên `event` | `data` | Khi nào báo |
+| --- | --- | --- | --- | --- |
+| Tạo | `CreateEventCommand` | `event.created` | sự kiện vừa tạo, gồm hạng vé | sau khi lưu thành công |
+| Sửa | `UpdateEventCommand` | `event.updated` | sự kiện **sau khi sửa**, gồm danh sách hạng vé mới | sau khi lưu thành công; không báo nếu Id không tồn tại hoặc sự kiện vừa bị xóa lúc lưu |
+| Xóa | `DeleteEventCommand` | `event.deleted` | chỉ có `{"id":"…"}` vì sự kiện đã mất | sau khi xóa thành công; không báo nếu Id không tồn tại |
+
+  Lưu hoặc xóa thất bại (ném lỗi) thì không báo gì.
+- Client là **typed client** đăng ký bằng `services.AddHttpClient<IEventNotifier, WebhookEventNotifier>(...)`: `IHttpClientFactory` lo vòng đời kết nối (dùng lại kết nối, đổi DNS định kỳ), còn timeout và User-Agent đặt một chỗ ở lúc đăng ký. Code nghiệp vụ không tự `new HttpClient()`.
+- **Làm kiểu "cố gắng hết sức":** lỗi mạng, quá thời gian hay mã trả về khác 2xx chỉ ghi log Warning, không làm hỏng thao tác tạo, sửa hay xóa (đã thử với webhook không ai nghe). Log chỉ ghi mã trả về, tên sự kiện và Id, không ghi địa chỉ vì nó có thể chứa mã bí mật. Request bị người dùng hủy thì vẫn được truyền đi chứ không bị nuốt.
+- **Giới hạn đã biết:** webhook gọi ngay trong request (tạo, sửa, xóa) nên có thể cộng thêm tối đa `Webhook:TimeoutSeconds`; B23 (RabbitMQ) sẽ đưa việc này ra ngoài request. Chưa có thử lại hay ký (HMAC): B18 (ExternalClients, retry, timeout) làm tiếp phần client gọi dịch vụ ngoài.
+- **JetBrains.Annotations:** gói chỉ dùng lúc biên dịch (`PrivateAssets=all`); hiện dùng `[UsedImplicitly]` cho các lớp Options vì chúng chỉ được gán giá trị bằng reflection khi bind cấu hình, để IDE không báo "không dùng".
 ## Bước tiếp theo
 
-B6: tách cấu hình ra appsettings theo môi trường (Options pattern), dùng IHttpClientFactory.
+B7: đăng ký, đăng nhập với BCrypt (băm mật khẩu) và JWT, ba vai trò Khách, Ban tổ chức, Admin.
 
 ## Kế hoạch học
 

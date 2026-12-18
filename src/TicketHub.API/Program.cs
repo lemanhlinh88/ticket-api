@@ -1,5 +1,6 @@
 using Asp.Versioning;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using TicketHub.API.Infrastructure;
 using TicketHub.Business;
 using TicketHub.Data;
@@ -28,30 +29,46 @@ builder.Services.AddProblemDetails();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
-// B2: chuỗi kết nối SQL Server lấy từ cấu hình (appsettings.Development.json hoặc biến môi trường ConnectionStrings__TicketHub).
-// Không có thì dừng ngay lúc khởi động, thay vì chạy rồi lỗi ở request đầu tiên.
-string connectionString = builder.Configuration.GetConnectionString("TicketHub")
-    ?? throw new InvalidOperationException("Thiếu chuỗi kết nối ConnectionStrings:TicketHub. Đặt biến môi trường ConnectionStrings__TicketHub hoặc thêm vào appsettings.");
+// B6: cấu hình đọc theo lớp, lớp sau ghi đè lớp trước:
+//   appsettings.json -> appsettings.{Môi trường}.json -> user-secrets (Development) -> biến môi trường -> tham số dòng lệnh.
+// Mỗi tầng tự đăng ký mục cấu hình của mình qua Options pattern (có kiểm tra giá trị ngay lúc khởi động).
+builder.Services.AddOptions<SwaggerOptions>()
+    .Bind(builder.Configuration.GetSection(SwaggerOptions.SectionName))
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
 
-// Kho dữ liệu SQL Server (TicketHub.Data) và handler nghiệp vụ (TicketHub.Business).
-builder.Services.AddTicketHubData(connectionString);
-builder.Services.AddTicketHubBusiness();
+// Kho dữ liệu SQL Server (TicketHub.Data: ConnectionStrings:TicketHub và mục Database)
+// và handler nghiệp vụ (TicketHub.Business: mục Webhook).
+builder.Services.AddTicketHubData(builder.Configuration);
+builder.Services.AddTicketHubBusiness(builder.Configuration);
 
 var app = builder.Build();
 
-if (app.Environment.IsDevelopment())
+if (app.Services.GetRequiredService<IOptions<SwaggerOptions>>().Value.Enabled)
 {
     app.UseSwagger();
     app.UseSwaggerUI();
-
-    // Chỉ khi phát triển: tự tạo/cập nhật database theo migration rồi nạp dữ liệu mẫu nếu bảng còn trống.
-    // Môi trường thật không tự migrate: chạy dotnet ef database update hoặc script migration có kiểm soát.
-    using var scope = app.Services.CreateScope();
-    var context = scope.ServiceProvider.GetRequiredService<TicketHubDbContext>();
-    await context.Database.MigrateAsync();
-    await SampleDataSeeder.SeedAsync(context);
 }
 
+// Tự migrate và nạp dữ liệu mẫu theo cờ trong mục Database, không theo tên môi trường: appsettings.Development.json bật cả hai,
+// còn mặc định (và môi trường thật) tắt, chạy dotnet ef database update hoặc script migration có kiểm soát.
+DatabaseOptions database = app.Services.GetRequiredService<IOptions<DatabaseOptions>>().Value;
+
+if (database.ApplyMigrationsOnStartup || database.SeedSampleData)
+{
+    using var scope = app.Services.CreateScope();
+    var context = scope.ServiceProvider.GetRequiredService<TicketHubDbContext>();
+
+    if (database.ApplyMigrationsOnStartup)
+    {
+        await context.Database.MigrateAsync();
+    }
+
+    if (database.SeedSampleData)
+    {
+        await SampleDataSeeder.SeedAsync(context);
+    }
+}
 app.UseExceptionHandler();
 
 app.MapControllers();

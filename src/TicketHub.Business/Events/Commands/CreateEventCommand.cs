@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using AutoMapper;
 using MediatR;
 using TicketHub.Business.Events.Models;
+using TicketHub.Business.Notifications;
 using TicketHub.Data.Repositories;
 
 namespace TicketHub.Business.Events.Commands;
@@ -14,7 +15,7 @@ public class CreateEventCommand(CreateEventModel model) : IRequest<EventDto>, IV
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext) => EventRules.Validate(Model);
 
     /// <summary>Xử lý <see cref="CreateEventCommand"/>. Id do server sinh, client không được tự chọn.</summary>
-    public class Handler(IEventRepository repository, IMapper mapper) : IRequestHandler<CreateEventCommand, EventDto>
+    public class Handler(IEventRepository repository, IMapper mapper, IEventNotifier notifier) : IRequestHandler<CreateEventCommand, EventDto>
     {
         public async Task<EventDto> Handle(CreateEventCommand request, CancellationToken cancellationToken)
         {
@@ -22,7 +23,13 @@ public class CreateEventCommand(CreateEventModel model) : IRequest<EventDto>, IV
 
             await repository.AddAsync(details, cancellationToken);
 
-            return mapper.Map<EventDto>(details);
+            EventDto created = mapper.Map<EventDto>(details);
+
+            // Báo webhook sau khi đã lưu. Notifier không ném lỗi nên webhook hỏng không làm hỏng việc tạo sự kiện.
+            // Gọi trực tiếp trong request nên cộng thêm tối đa Webhook:TimeoutSeconds; B23 (RabbitMQ) sẽ đưa việc này ra ngoài request.
+            await notifier.EventCreatedAsync(created, cancellationToken);
+
+            return created;
         }
     }
 }

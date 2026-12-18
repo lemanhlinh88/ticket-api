@@ -23,7 +23,7 @@ public class MediatorPipelineTests
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton(_repository.Object);
-        services.AddTicketHubBusiness();
+        services.AddTicketHubBusiness(TestConfiguration.Create());
         return services.BuildServiceProvider();
     }
 
