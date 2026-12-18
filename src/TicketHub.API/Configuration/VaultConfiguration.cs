@@ -103,7 +103,8 @@ public static class VaultSecretKeys
         "ConnectionStrings:TicketHub",
         "Jwt:SigningKey",
         "Ldap:BindPassword",
-        "ServiceAuth:ClientSecret"
+        "ServiceAuth:ClientSecret",
+        "XmlSigning:PrivateKeyPem"
     ];
 
     /// <summary>Vault cho phép dấu hai chấm trong tên khóa, nhưng biến môi trường thì dùng hai dấu gạch dưới; chấp nhận cả hai kiểu viết.</summary>

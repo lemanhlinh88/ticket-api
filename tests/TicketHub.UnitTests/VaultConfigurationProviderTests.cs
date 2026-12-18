@@ -98,6 +98,16 @@ public class VaultConfigurationProviderTests
     }
 
     [Fact]
+    public void The_xml_signing_private_key_can_come_from_vault()
+    {
+        var configuration = EnabledConfiguration();
+
+        configuration.AddVaultSecrets(_ => new StubReader(Secrets(("XmlSigning:PrivateKeyPem", "-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----"))));
+
+        Assert.StartsWith("-----BEGIN PRIVATE KEY-----", configuration["XmlSigning:PrivateKeyPem"]);
+    }
+
+    [Fact]
     public void Environment_variable_style_keys_with_double_underscores_are_accepted()
     {
         var configuration = EnabledConfiguration();

@@ -9,6 +9,7 @@ using TicketHub.Business.Auth;
 using TicketHub.Business.Common.Behaviors;
 using TicketHub.Business.Events;
 using TicketHub.Business.Notifications;
+using TicketHub.Business.Signing;
 
 namespace TicketHub.Business;
 
@@ -48,8 +49,21 @@ public static class BusinessServiceCollectionExtensions
 
         AddWebhookNotifier(services, configuration);
         AddAuthentication(services, configuration);
+        AddXmlSigning(services, configuration);
 
         return services;
+    }
+
+    private static void AddXmlSigning(IServiceCollection services, IConfiguration configuration)
+    {
+        // Thiếu khóa ký XML hoặc khóa không dùng được thì API dừng ngay lúc khởi động, như khóa ký JWT.
+        services.AddOptions<XmlSigningOptions>()
+            .Bind(configuration.GetSection(XmlSigningOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        // Giữ một khóa RSA suốt đời ứng dụng; DI giải phóng nó khi tắt.
+        services.AddSingleton<IXmlSignatureService, XmlSignatureService>();
     }
 
     private static void AddAuthentication(IServiceCollection services, IConfiguration configuration)

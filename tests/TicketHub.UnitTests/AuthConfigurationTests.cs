@@ -198,7 +198,13 @@ public class AuthConfigurationTests
     {
         var withoutKey = new ConfigurationBuilder()
             .AddConfiguration(FromEnvironmentFile(environment))
-            .AddInMemoryCollection([KeyValuePair.Create("ConnectionStrings:TicketHub", (string?)TestConfiguration.FakeSqlServerConnectionString)])
+            .AddInMemoryCollection(
+            [
+                KeyValuePair.Create("ConnectionStrings:TicketHub", (string?)TestConfiguration.FakeSqlServerConnectionString),
+
+                // Đã có khóa ký XML (B12) để chỉ còn thiếu đúng khóa ký JWT mà test này kiểm tra.
+                KeyValuePair.Create("XmlSigning:PrivateKeyPem", (string?)TestConfiguration.FakeXmlSigningKeyPem)
+            ])
             .Build();
 
         var failure = Assert.Throws<OptionsValidationException>(() => ValidateOnStart(withoutKey));
